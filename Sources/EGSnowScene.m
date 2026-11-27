@@ -1,44 +1,32 @@
 #import "EGSnowScene.h"
+#import "EGSkill.h"
+#import "EGSnowTrace.h"
 
-// Snowflake Count: a number-sense game. Each round is five short tasks (count the
-// snowflakes, catch N snowflakes, how many?, find the number, which sled has more?).
-// Each finished task builds part of a snowman; the finished snowman dances.
-// Difficulty adapts (see docs/design/snow.md) and is saved under eg.snow.*.
+// Snowflake Count: a number-sense game. Each round is five short tasks: a counting task
+// (count the snowflakes, or catch N), then write a number (tracing), which sled has
+// more/fewer, how many?, and find the number, in random order. Each finished task builds
+// part of the snowman; the finished snowman dances. Difficulty adapts per skill through
+// EGSkill (see docs/design/snow.md).
 
 typedef NS_ENUM(int, EGSnowTask) {
 	EGSnowTaskCount,   // tap every snowflake; each one flies to the tray and is counted aloud
 	EGSnowTaskCatch,   // "Can you catch seven snowflakes?" with falling flakes and seven empty slots
 	EGSnowTaskHowMany, // a set of penguins/mittens/trees; tap the numeral that says how many
 	EGSnowTaskFind,    // "Where is number fourteen?" among numeral snowballs
-	EGSnowTaskMore,    // two sleds of penguins; tap the one with more (or fewer)
+	EGSnowTaskCompare, // two sleds of penguins; tap the one with more, or the one with fewer
+	EGSnowTaskTrace,   // write a numeral with a finger, following a snowflake along the path
 	EGSnowTaskKinds
 };
 
-typedef struct {
-	int countLo, countHi;       // Count and Catch set sizes
-	int howLo, howHi;           // How many? set sizes
-	int findLo, findHi;         // Find: target numeral range
-	int findChoices, findNear;  // Find: choices shown; distractor distance (0 = anywhere in range)
-	BOOL findTeen;              // Find: sometimes pair 4 with 14 (ones vs teens)
-	int moreMax;                // More: size of the bigger set
-	CGFloat moreRatio;          // More: smaller/bigger ratio ceiling (closer to 1 is harder)
-	BOOL fewer;                 // More: sometimes ask "fewer"
-} EGSnowLevel;
-
-static const EGSnowLevel kLevels[] = {
-	//  count   howMany  find range  ch near teen  more  ratio fewer
-	{  5, 10,   2,  6,   1, 10,      2, 0,  NO,    6,  0.50, NO  },
-	{  6, 12,   3,  8,   1, 12,      3, 0,  NO,    8,  0.60, NO  },
-	{  8, 14,   4, 10,   3, 15,      3, 4,  NO,   10,  0.67, NO  },
-	{ 10, 16,   5, 13,   6, 18,      3, 3,  YES,  12,  0.75, YES },
-	{ 12, 18,   6, 16,   8, 20,      4, 2,  YES,  16,  0.80, YES },
-	{ 14, 20,   8, 20,  10, 20,      4, 1,  YES,  20,  0.85, YES },
+// How a Compare task runs.
+typedef NS_ENUM(int, EGCompareMode) {
+	EGCompareMore,   // "Which sled has more penguins?"
+	EGCompareFewer,  // "Which sled has fewer penguins?"
+	EGCompareIntro,  // more; the game then shows "this one has fewer"; then a fresh fewer question
 };
-static const int kLevelCount = sizeof(kLevels) / sizeof(kLevels[0]);
-static const int kStartLevel = 2; // 1-based; counting to 12, numerals to 12
 
-static NSString *const kLevelKey = @"eg.snow.level";
-static NSString *const kHistoryKey = @"eg.snow.history";
+// Old saved tier (1..6) from before EGSkill; read once to seed the new skills.
+static NSString *const kOldLevelKey = @"eg.snow.level";
 static NSString *const kRoundsKey = @"eg.snow.rounds";
 
 static const int kTasksPerRound = 5;
@@ -50,10 +38,33 @@ static const int kMaxFalling = 6;
 static const CGPoint kSnowmanBase = {190, 40};
 static const CGFloat kPlayCenterX = 675;
 
-static int gAutoTask; // autoplay: walks every task kind at every level across visits
+// Tracing layout and pools. Single digits are 440 pt tall; two-digit numbers are drawn at
+// 85% of that, side by side.
+static const CGFloat kTraceScale = 4.4;
+static const CGFloat kTraceTwoDigit = 0.85;
+static const CGFloat kTraceStep = 3;      // path point spacing, pt
+static const CGFloat kTracePad = 50;      // ghost texture margin around the 60x100 box
+static const int kTracePoints = 1400;
+static const int kBeadPool = 200;
+static const CGFloat kDemoSpeed = 330;    // pt/s for the demo snowflake
+static const CGFloat kAutoTraceSpeed = 480;
+
+static int gAutoTask; // autoplay: walks every task kind across visits, sweeping difficulty
 
 static int EGRandInt(int lo, int hi) {
 	return hi <= lo ? lo : lo + (int)arc4random_uniform((uint32_t)(hi - lo + 1));
+}
+
+static inline CGFloat EGLerp(CGFloat a, CGFloat b, CGFloat u) {
+	return a + (b - a) * u;
+}
+
+// Rounds up with probability equal to the fraction, so a level between two integers mixes
+// them in proportion (4.3 gives 4 seven times in ten and 5 three times). Difficulty then
+// moves smoothly with the continuous skill level instead of in big tiers.
+static int EGStoch(CGFloat x) {
+	int f = (int)floor(x);
+	return f + (EGRand(0, 1) < x - f ? 1 : 0);
 }
 
 @interface EGFlake : SKSpriteNode
@@ -64,10 +75,15 @@ static int EGRandInt(int lo, int hi) {
 @end
 
 @implementation EGSnowScene {
-	// Progress (persisted unless autoplaying).
-	int _level; // 1-based
-	NSMutableString *_history;
+	// Skills (EGSkill persists them; autoplay never saves).
+	EGSkill *_skCount, *_skHowMany, *_skNumerals, *_skMore, *_skFewer, *_skTrace;
+	EGSkill *_skill;   // the skill the open trial is scored against (nil: none)
+	BOOL _recorded;    // the open trial has been recorded
+	CGFloat _u;        // the open trial's difficulty, 0..1 across its skill's range
+	CGFloat _idleDelay; // seconds of inactivity before a reminder (longer at higher levels)
 	BOOL _autoPlay;
+	BOOL _nextFewer;   // Compare alternates more and fewer questions
+	int _lastTraced;
 
 	// Round.
 	EGSnowTask _plan[kTasksPerRound];
@@ -88,7 +104,26 @@ static int EGRandInt(int lo, int hi) {
 	int _itemMark[kItemPool];
 	int _groupSize[2];
 	CGFloat _penguinSize, _penguinRowStep;
+	EGCompareMode _compareMode;
+	BOOL _askFewer;    // the open Compare question is "fewer"
 	NSTimeInterval _spawnTimer;
+
+	// Tracing: the numeral's strokes as evenly spaced points (scene space), the follower's
+	// progress, and which beads (the coloured snow trail) are showing.
+	EGTPt _tp[kTracePoints];
+	int _tpCount, _tStart[EGT_MAX_STROKES + 1], _tStrokes;
+	int _tStroke, _tCur;           // current stroke; follower's point index
+	int _beadPt[kBeadPool], _beadCount, _beadShown, _demoShown;
+	CGFloat _traceTol;
+	BOOL _turn;                    // her turn to trace (demo finished)
+	BOOL _demo, _demoAll;          // demo running; demo covers all strokes (else only the current one)
+	int _demoStroke;
+	CGFloat _demoPos, _demoPause;  // demo progress (points into the stroke) and pause between strokes
+	BOOL _autoTrace;               // stuck too long: the follower finishes the numeral itself
+	CGPoint _lastFinger;
+	__unsafe_unretained UITouch *_traceTouch; // compared by identity only, never messaged
+	BOOL _fingerDown, _nudged;
+	int _traceTurns;               // traces this visit, for the longer "your turn" line
 
 	// Nodes (all created once, hidden when idle).
 	SKNode *_snowman;
@@ -105,6 +140,10 @@ static int EGRandInt(int lo, int hi) {
 	NSArray<SKLabelNode *> *_badges;
 	SKSpriteNode *_glow;
 	SKLabelNode *_bigCount;
+	SKSpriteNode *_compareSign; // shows which question is open: a heap (more) or two (fewer)
+	SKNode *_traceLayer;
+	SKSpriteNode *_ghost[2], *_follower, *_startDot;
+	NSMutableArray<SKSpriteNode *> *_beads;
 }
 
 + (NSString *)menuVoice { return @"menu_snow"; }
@@ -269,6 +308,106 @@ static int EGRandInt(int lo, int hi) {
 	}];
 }
 
+// The numeral to trace: a wide pale band (the numeral's shape), a dotted centre line,
+// arrows showing which way to go, and a green start dot on each stroke. One texture per
+// digit, drawn at the single-digit scale (two-digit numbers scale the sprite down).
+- (SKTexture *)ghostForDigit:(int)digit {
+	CGFloat s = kTraceScale, w = EGT_BOX_W * s + 2 * kTracePad, h = EGT_BOX_H * s + 2 * kTracePad;
+	NSString *key = [NSString stringWithFormat:@"snow_ghost_%d", digit];
+	return [EGArt textureNamed:key size:CGSizeMake(w, h) draw:^(CGContextRef ctx, CGSize size) {
+		EGTPt pts[kTracePoints];
+		int n = 0, ns = 0, starts[EGT_MAX_STROKES + 1];
+		// Built y-up with the box's top at h - pad, then flipped to the y-down context.
+		egt_build_digit(digit, kTracePad, h - kTracePad, s, 2, pts, &n, kTracePoints, starts, &ns);
+		starts[ns] = n;
+		for (int i = 0; i < n; i++) pts[i].y = h - pts[i].y;
+		CGMutablePathRef path = CGPathCreateMutable();
+		for (int k = 0; k < ns; k++) {
+			CGPathMoveToPoint(path, NULL, pts[starts[k]].x, pts[starts[k]].y);
+			for (int i = starts[k] + 1; i < starts[k + 1]; i++) CGPathAddLineToPoint(path, NULL, pts[i].x, pts[i].y);
+		}
+		CGContextSetLineCap(ctx, kCGLineCapRound);
+		CGContextSetLineJoin(ctx, kCGLineJoinRound);
+		CGContextAddPath(ctx, path);
+		CGContextSetLineWidth(ctx, 74);
+		CGContextSetStrokeColorWithColor(ctx, [UIColor colorWithRed:0.85 green:0.92 blue:1 alpha:0.28].CGColor);
+		CGContextStrokePath(ctx);
+		CGContextAddPath(ctx, path);
+		CGContextSetLineWidth(ctx, 7);
+		CGFloat dash[2] = { 0.01, 17 };
+		CGContextSetLineDash(ctx, 0, dash, 2);
+		CGContextSetStrokeColorWithColor(ctx, [UIColor colorWithWhite:1 alpha:0.9].CGColor);
+		CGContextStrokePath(ctx);
+		CGContextSetLineDash(ctx, 0, NULL, 0);
+		CGPathRelease(path);
+		// Arrows every 120 pt along each stroke (point spacing is 2 pt).
+		CGContextSetLineWidth(ctx, 6);
+		CGContextSetStrokeColorWithColor(ctx, EGRGB(70, 120, 225).CGColor);
+		for (int k = 0; k < ns; k++) {
+			int a = starts[k], b = starts[k + 1] - 1;
+			for (int i = a + 45; i < b - 20; i += 60) {
+				EGTPt p0 = pts[i - 4], p1 = pts[i + 4], c = pts[i];
+				CGFloat tx = p1.x - p0.x, ty = p1.y - p0.y, tl = hypot(tx, ty);
+				if (tl < 0.01) continue;
+				tx /= tl; ty /= tl;
+				CGContextMoveToPoint(ctx, c.x - tx * 9 - ty * 11, c.y - ty * 9 + tx * 11);
+				CGContextAddLineToPoint(ctx, c.x + tx * 7, c.y + ty * 7);
+				CGContextAddLineToPoint(ctx, c.x - tx * 9 + ty * 11, c.y - ty * 9 - tx * 11);
+				CGContextStrokePath(ctx);
+			}
+		}
+		for (int k = ns - 1; k >= 0; k--) {
+			EGTPt p = pts[starts[k]];
+			[EGArt fillEllipse:CGRectMake(p.x - 20, p.y - 20, 40, 40) color:EGRGB(80, 200, 115)];
+			[EGArt fillEllipse:CGRectMake(p.x - 8, p.y - 8, 16, 16) color:[UIColor whiteColor]];
+		}
+	}];
+}
+
+// One blob of the snow trail; tinted per stroke.
+- (SKTexture *)beadTexture {
+	return [EGArt textureNamed:@"snow_bead" size:CGSizeMake(56, 56) draw:^(CGContextRef ctx, CGSize s) {
+		[EGArt fillEllipse:CGRectMake(3, 3, 50, 50) color:[UIColor colorWithWhite:0.86 alpha:1]];
+		[EGArt fillEllipse:CGRectMake(5, 4, 44, 44) color:[UIColor whiteColor]];
+	}];
+}
+
+// The Compare sign: same-size snowballs, many for "more" (orange frame) and two for
+// "fewer" (purple frame), so the picture is about how many, never about size.
+- (SKTexture *)compareSignFewer:(BOOL)fewer {
+	return [EGArt textureNamed:fewer ? @"snow_sign_fewer" : @"snow_sign_more" size:CGSizeMake(190, 120) draw:^(CGContextRef ctx, CGSize s) {
+		UIBezierPath *card = [UIBezierPath bezierPathWithRoundedRect:CGRectMake(5, 5, 180, 110) cornerRadius:24];
+		[[UIColor colorWithWhite:1 alpha:0.9] setFill];
+		[card fill];
+		card.lineWidth = 8;
+		[(fewer ? EGRGB(160, 115, 255) : EGRGB(255, 165, 50)) setStroke];
+		[card stroke];
+		static const CGFloat more[6][2] = { {55, 82}, {95, 82}, {135, 82}, {75, 48}, {115, 48}, {95, 16} };
+		static const CGFloat two[2][2] = { {72, 62}, {118, 62} };
+		int n = fewer ? 2 : 6;
+		for (int i = 0; i < n; i++) {
+			CGFloat x = fewer ? two[i][0] : more[i][0], y = fewer ? two[i][1] : more[i][1];
+			if (!fewer) y += 8;
+			[EGArt fillEllipse:CGRectMake(x - 17, y - 17, 34, 34) color:EGRGB(90, 130, 220)];
+			[EGArt fillEllipse:CGRectMake(x - 14, y - 15, 28, 28) color:EGRGB(225, 236, 255)];
+		}
+	}];
+}
+
+- (void)showCompareSign {
+	_compareSign.texture = [self compareSignFewer:_askFewer];
+	_compareSign.hidden = NO;
+	[self popIn:_compareSign delay:0.4];
+}
+
+- (SKTexture *)startDotTexture {
+	return [EGArt textureNamed:@"snow_startdot" size:CGSizeMake(76, 76) draw:^(CGContextRef ctx, CGSize s) {
+		[EGArt fillEllipse:CGRectMake(4, 4, 68, 68) color:[UIColor whiteColor]];
+		[EGArt fillEllipse:CGRectMake(10, 10, 56, 56) color:EGRGB(70, 200, 110)];
+		[EGArt fillEllipse:CGRectMake(28, 28, 20, 20) color:[UIColor whiteColor]];
+	}];
+}
+
 - (NSArray<SKSpriteNode *> *)buildPieces {
 	NSMutableArray *p = [NSMutableArray array];
 	SKSpriteNode *n;
@@ -366,7 +505,7 @@ static int EGRandInt(int lo, int hi) {
 - (void)buildScene {
 	[self setBackground:[self background]];
 	_autoPlay = [[NSUserDefaults standardUserDefaults] boolForKey:@"EGAutoPlay"];
-	[self loadProgress];
+	[self loadSkills];
 
 	_clock = [SKNode node];
 	[self addChild:_clock];
@@ -442,6 +581,12 @@ static int EGRandInt(int lo, int hi) {
 	}
 	_sleds = sleds;
 	_badges = badges;
+	_compareSign = [SKSpriteNode spriteNodeWithTexture:[self compareSignFewer:NO]];
+	_compareSign.position = CGPointMake(kPlayCenterX, 690);
+	_compareSign.zPosition = 6;
+	_compareSign.hidden = YES;
+	[self addChild:_compareSign];
+	[self compareSignFewer:YES];
 
 	_choices = [NSMutableArray array];
 	_choiceLabels = [NSMutableArray array];
@@ -467,6 +612,46 @@ static int EGRandInt(int lo, int hi) {
 		[_floatLabels addObject:l];
 	}
 
+	// Tracing: the ghost numerals, the snow trail (a fixed pool of beads that all share one
+	// texture, so they draw in one batch and nothing is allocated while she traces), the
+	// pulsing start dot and the follower snowflake.
+	_traceLayer = [SKNode node];
+	_traceLayer.zPosition = 3;
+	_traceLayer.hidden = YES;
+	[self addChild:_traceLayer];
+	for (int i = 0; i < 2; i++) {
+		_ghost[i] = [SKSpriteNode spriteNodeWithTexture:[self ghostForDigit:1]];
+		_ghost[i].anchorPoint = CGPointZero;
+		_ghost[i].hidden = YES;
+		[_traceLayer addChild:_ghost[i]];
+	}
+	_beads = [NSMutableArray array];
+	SKTexture *bead = [self beadTexture];
+	for (int i = 0; i < kBeadPool; i++) {
+		SKSpriteNode *b = [SKSpriteNode spriteNodeWithTexture:bead];
+		b.colorBlendFactor = 0.6;
+		b.zPosition = 1;
+		b.hidden = YES;
+		[_traceLayer addChild:b];
+		[_beads addObject:b];
+	}
+	_startDot = [SKSpriteNode spriteNodeWithTexture:[self startDotTexture]];
+	_startDot.zPosition = 2;
+	_startDot.hidden = YES;
+	[_traceLayer addChild:_startDot];
+	_follower = [SKSpriteNode spriteNodeWithTexture:[EGArt snowflake]];
+	_follower.size = CGSizeMake(104, 104);
+	_follower.zPosition = 3;
+	SKSpriteNode *halo = [SKSpriteNode spriteNodeWithTexture:[EGArt dot]];
+	halo.size = CGSizeMake(130, 130);
+	halo.color = EGRGB(255, 240, 150);
+	halo.colorBlendFactor = 1;
+	halo.alpha = 0.55;
+	halo.zPosition = -1;
+	[_follower addChild:halo];
+	_follower.hidden = YES;
+	[_traceLayer addChild:_follower];
+
 	// Warm the textures used later so the first task of each kind doesn't hitch.
 	[self mitten];
 	[self tree];
@@ -480,51 +665,51 @@ static int EGRandInt(int lo, int hi) {
 	return CGPointMake(380 + col * 56 + (col >= 5 ? 22 : 0), 716 - row * 58);
 }
 
-#pragma mark - Progress and adaptation
+#pragma mark - Skills
 
-- (const EGSnowLevel *)lv {
-	return &kLevels[_level - 1];
-}
-
-- (void)loadProgress {
-	NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
-	_level = (int)[d integerForKey:kLevelKey];
-	if (_level < 1 || _level > kLevelCount) _level = kStartLevel;
-	_history = [([d stringForKey:kHistoryKey] ?: @"") mutableCopy];
-}
-
-- (void)saveProgress {
-	if (_autoPlay) return; // the soak test must not change Ember's level
-	NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
-	[d setInteger:_level forKey:kLevelKey];
-	[d setObject:[_history copy] forKey:kHistoryKey];
-	[d synchronize];
-}
-
-static int EGCountChar(NSString *s, unichar c, NSUInteger lastN) {
-	int n = 0;
-	NSUInteger len = s.length, from = len > lastN ? len - lastN : 0;
-	for (NSUInteger i = from; i < len; i++) if ([s characterAtIndex:i] == c) n++;
-	return n;
-}
-
-// One result per scored task: right on the first try, or not. Step up after consistent
-// success (5 in a row, or 5 of the last 6); step down gently after struggles
-// (2 misses in a row, or 3 of the last 5). History resets on every change.
-- (void)recordResult:(BOOL)ok {
-	[_history appendString:ok ? @"1" : @"0"];
-	if (_history.length > 8) [_history deleteCharactersInRange:NSMakeRange(0, _history.length - 8)];
-	NSUInteger n = _history.length;
-	int change = 0;
-	if ((n >= 5 && EGCountChar(_history, '1', 5) == 5) || (n >= 6 && EGCountChar(_history, '1', 6) >= 5)) change = 1;
-	else if ((n >= 2 && EGCountChar(_history, '0', 2) == 2) || (n >= 5 && EGCountChar(_history, '0', 5) >= 3)) change = -1;
-	if (change) {
-		int next = MAX(1, MIN(kLevelCount, _level + change));
-		if (next != _level) NSLog(@"EGSnow level %d -> %d", _level, next);
-		_level = next;
-		[_history setString:@""];
+// Every skill runs on 1..10 (tracing 1..12) and each task maps the continuous level to
+// its parameters with EGLerp/EGStoch, so one small step makes a small change.
+- (void)loadSkills {
+	_skCount = [EGSkill named:@"snow.count" min:1 max:10 start:3];
+	_skHowMany = [EGSkill named:@"snow.howmany" min:1 max:10 start:3];
+	_skNumerals = [EGSkill named:@"snow.numerals" min:1 max:10 start:3];
+	_skMore = [EGSkill named:@"snow.compare" min:1 max:10 start:3];
+	_skFewer = [EGSkill named:@"snow.fewer" min:1 max:10 start:1];
+	_skTrace = [EGSkill named:@"snow.trace" min:1 max:12 start:2];
+	_nextFewer = YES; // each visit's first plain Compare question is "fewer"
+	// One-time migration: the old game had one level, 1..6, for everything. Map it onto
+	// 1..10 for the skills it covered. Fewer and tracing are new to her, so they start low.
+	// (Old tier 2, the old default, lands on 2.8.)
+	for (EGSkill *sk in @[ _skCount, _skHowMany, _skNumerals, _skMore ]) {
+		if (!sk.isNew) continue;
+		NSInteger old = [[NSUserDefaults standardUserDefaults] integerForKey:kOldLevelKey];
+		if (old >= 1 && old <= 6) [sk seedLevel:1 + (old - 1) * 1.8];
 	}
-	[self saveProgress];
+}
+
+// Call once before building each scored trial: picks its difficulty (0..1 across the
+// skill's range). Autoplay can't move a skill, so it sweeps the range itself.
+- (CGFloat)beginTrial:(EGSkill *)skill {
+	_skill = skill;
+	_recorded = NO;
+	CGFloat level = [skill trialLevel];
+	CGFloat u = (level - skill.minLevel) / MAX(1, skill.maxLevel - skill.minLevel);
+	if (_autoPlay) u = fmod(gAutoTask * 0.382 + 0.1, 1.0);
+	_u = MAX(0, MIN(1, u));
+	_idleDelay = EGLerp(8, 12, _u);
+	return _u;
+}
+
+// Exactly once per trial: Solo, Hinted (after a wrong try or a hint) or Missed (the answer
+// had to be shown).
+- (void)recordOutcome:(EGOutcome)outcome {
+	if (!_skill || _recorded) return;
+	_recorded = YES;
+	[_skill record:outcome];
+}
+
+- (EGOutcome)earnedOutcome {
+	return (_firstTry && !_hinted) ? EGOutcomeSolo : EGOutcomeHinted;
 }
 
 #pragma mark - Round flow
@@ -536,11 +721,11 @@ static int EGCountChar(NSString *s, unichar c, NSUInteger lastN) {
 	_celebrating = NO;
 	// Autoplay uses short rounds so each soak visit also reaches the celebration.
 	_tasksThisRound = _autoPlay ? 2 : kTasksPerRound;
-	// Open with a counting task (alternating), then the other four in random order.
+	// Open with a counting task (Count and Catch take turns), then tracing, comparing,
+	// how many? and find the number in random order: every round writes a number and
+	// compares sleds.
 	EGSnowTask first = (_round % 2) ? EGSnowTaskCount : EGSnowTaskCatch;
-	EGSnowTask rest[4];
-	int k = 0;
-	for (int t = 0; t < EGSnowTaskKinds; t++) if (t != first) rest[k++] = t;
+	EGSnowTask rest[4] = { EGSnowTaskTrace, EGSnowTaskCompare, EGSnowTaskHowMany, EGSnowTaskFind };
 	for (int i = 3; i > 0; i--) {
 		int j = (int)arc4random_uniform(i + 1);
 		EGSnowTask tmp = rest[i]; rest[i] = rest[j]; rest[j] = tmp;
@@ -554,16 +739,13 @@ static int EGCountChar(NSString *s, unichar c, NSUInteger lastN) {
 	[self clearTask];
 	_task = _plan[_taskIndex];
 	if (_autoPlay) {
-		// Walk every (kind, level) pair: 5 kinds x 6 levels, coprime, so 30 tasks cover all.
+		// Walk every kind in turn; beginTrial sweeps the difficulty with the same counter.
 		_task = gAutoTask % EGSnowTaskKinds;
-		_level = 1 + gAutoTask % kLevelCount;
 		gAutoTask++;
 	}
 	_busy = NO;
-	_firstTry = YES;
-	_hinted = NO;
-	_idle = 0;
-	_idleStage = 0;
+	_skill = nil;
+	[self resetTrialState];
 	_counted = 0;
 	_selfCount = 0;
 	switch (_task) {
@@ -571,10 +753,18 @@ static int EGCountChar(NSString *s, unichar c, NSUInteger lastN) {
 		case EGSnowTaskCatch: [self setupCatch]; break;
 		case EGSnowTaskHowMany: [self setupHowMany]; break;
 		case EGSnowTaskFind: [self setupFind]; break;
-		case EGSnowTaskMore: [self setupMore]; break;
+		case EGSnowTaskCompare: [self setupCompare]; break;
+		case EGSnowTaskTrace: [self setupTrace]; break;
 		default: break;
 	}
 	[self sayTask:_prompt after:0.5];
+}
+
+- (void)resetTrialState {
+	_firstTry = YES;
+	_hinted = NO;
+	_idle = 0;
+	_idleStage = 0;
 }
 
 - (void)clearTask {
@@ -598,7 +788,10 @@ static int EGCountChar(NSString *s, unichar c, NSUInteger lastN) {
 		[_badges[i] removeAllActions];
 		_badges[i].hidden = YES;
 	}
+	[_compareSign removeAllActions];
+	_compareSign.hidden = YES;
 	[self hideGlow];
+	[self clearTrace];
 	[_bigCount removeAllActions];
 	_bigCount.hidden = YES;
 	_numChoices = 0;
@@ -620,12 +813,12 @@ static int EGCountChar(NSString *s, unichar c, NSUInteger lastN) {
 	return [NSString stringWithFormat:@"snow_%d", n];
 }
 
-// The task is solved. Scored tasks record a first-try result (misses were recorded when
-// they happened; tasks finished after an idle hint are not scored).
-- (void)succeedScored:(BOOL)scored after:(NSTimeInterval)delay {
+// The task is solved: record the trial (unless an idle reveal already recorded it as
+// missed) and build the next part of the snowman.
+- (void)succeedAfter:(NSTimeInterval)delay {
 	_busy = YES;
 	[self hideGlow];
-	if (scored && _firstTry && !_hinted) [self recordResult:YES];
+	[self recordOutcome:[self earnedOutcome]];
 	int tasksLeft = _tasksThisRound - _taskIndex;
 	int reveal = (int)ceil((double)((int)_pieces.count - _shownPieces) / MAX(1, tasksLeft));
 	_taskIndex++;
@@ -676,9 +869,15 @@ static int EGCountChar(NSString *s, unichar c, NSUInteger lastN) {
 	}
 }
 
+// Count and Catch set size: about 5..10 at the bottom of the skill, 14..20 at the top.
+// Neither can be answered wrong, so the skill hears Solo when she finishes without a
+// reminder, Hinted after one, and Missed if she drifts off for three reminders.
+- (int)countSize:(CGFloat)u {
+	return MIN(kMaxCount, EGStoch(EGLerp(EGLerp(5, 14, u), EGLerp(10, 20, u), EGRand(0, 1))));
+}
+
 - (void)setupCount {
-	const EGSnowLevel *L = [self lv];
-	_target = EGRandInt(L->countLo, L->countHi);
+	_target = MAX(3, [self countSize:[self beginTrial:_skCount]]);
 	_prompt = @"snow_count";
 	[self showSlots:_target];
 	// Hovering flakes, one per random cell of a 6x4 grid over the play area.
@@ -701,8 +900,7 @@ static int EGCountChar(NSString *s, unichar c, NSUInteger lastN) {
 }
 
 - (void)setupCatch {
-	const EGSnowLevel *L = [self lv];
-	_target = MAX(3, EGRandInt(L->countLo - 2, L->countHi - 2));
+	_target = MAX(3, [self countSize:[self beginTrial:_skCount]] - 2);
 	_prompt = [NSString stringWithFormat:@"snow_catch_%d", _target];
 	[self showSlots:_target];
 	// The target numeral sits by the tray while she catches.
@@ -759,6 +957,7 @@ static int EGCountChar(NSString *s, unichar c, NSUInteger lastN) {
 			f.zRotation = sin(now * 0.7 + f.phase) * 0.3;
 		}
 	}
+	if (_task == EGSnowTaskTrace && !_celebrating) [self updateTrace:dt];
 	if (!_busy && !_celebrating) [self tickIdle:dt];
 }
 
@@ -832,7 +1031,7 @@ static int EGCountChar(NSString *s, unichar c, NSUInteger lastN) {
 		SKAction *pulse = [SKAction sequence:@[ [SKAction scaleBy:1.3 duration:0.12], [SKAction scaleBy:1 / 1.3 duration:0.12] ]];
 		for (EGFlake *f in s->_trayFlakes) [f runAction:pulse];
 	}];
-	[self succeedScored:NO after:2.2];
+	[self succeedAfter:2.2];
 }
 
 #pragma mark - How many?
@@ -887,11 +1086,12 @@ typedef NS_ENUM(int, EGSnowItem) { EGSnowItemPenguin, EGSnowItemMitten, EGSnowIt
 }
 
 - (void)setupHowMany {
-	const EGSnowLevel *L = [self lv];
-	int n = EGRandInt(L->howLo, L->howHi);
+	// Set size about 2..6 at the bottom of the skill, 8..20 at the top.
+	CGFloat u = [self beginTrial:_skHowMany];
+	int n = MAX(2, MIN(kMaxCount, EGStoch(EGLerp(EGLerp(2, 8, u), EGLerp(6, 20, u), EGRand(0, 1)))));
 	BOOL dice = NO, rows = NO;
 	// Some small sets in dice patterns, to practise seeing "how many" without counting.
-	if (arc4random_uniform(10) < 3) { n = EGRandInt(2, 5); dice = YES; }
+	if (EGRand(0, 1) < EGLerp(0.35, 0.2, u)) { n = EGRandInt(2, 5); dice = YES; }
 	else if (n >= 6 && arc4random_uniform(10) < 4) rows = YES; // rows of five
 	_target = n;
 	EGSnowItem kind = (EGSnowItem)arc4random_uniform(3);
@@ -929,10 +1129,11 @@ typedef NS_ENUM(int, EGSnowItem) { EGSnowItemPenguin, EGSnowItemMitten, EGSnowIt
 		[self popIn:it delay:0.04 * i];
 	}
 
-	// Three numeral choices in number-line order.
+	// Three numeral choices in number-line order; the wrong ones close in from 2-3 away
+	// to 1-2 away as the skill grows.
 	int vals[3] = { n, 0, 0 };
-	int offs[4] = { -2, -1, 1, 2 };
-	if (_level <= 2) { offs[0] = -3; offs[1] = -2; offs[2] = 2; offs[3] = 3; }
+	int near = EGStoch(EGLerp(2, 1, u));
+	int offs[4] = { -near - 1, -near, near, near + 1 };
 	[self fillDistractors:vals have:1 count:3 target:n offsets:offs numOffsets:4 lo:1 hi:20];
 	[self layoutChoices:vals count:3 y:150 size:140 spacing:180];
 }
@@ -1054,21 +1255,27 @@ typedef NS_ENUM(int, EGSnowItem) { EGSnowItemPenguin, EGSnowItemMitten, EGSnowIt
 
 #pragma mark - Find the number
 
+// Numerals 1..10 from 2 choices at the bottom of the skill; 10..20 from 4 choices, the
+// wrong ones a step away and often the ones/teens twin (4 and 14), at the top.
 - (void)setupFind {
-	const EGSnowLevel *L = [self lv];
-	int t = EGRandInt(L->findLo, L->findHi);
+	CGFloat u = [self beginTrial:_skNumerals];
+	int lo = EGStoch(EGLerp(1, 10, u)), hi = MAX(lo + 3, EGStoch(EGLerp(10, 20, u)));
+	hi = MIN(20, hi);
+	int t = EGRandInt(lo, hi);
 	_target = t;
 	_prompt = [NSString stringWithFormat:@"snow_find_%d", t];
 	int vals[kMaxChoices] = { t, 0, 0, 0 };
-	int have = 1, k = L->findChoices;
-	if (L->findTeen && arc4random_uniform(2)) {
+	int have = 1, k = MAX(2, MIN(kMaxChoices, EGStoch(EGLerp(2, 4, u))));
+	// Distractor distance: anywhere in range (but not adjacent) low down, then closer.
+	int near = u < 0.25 ? 0 : MAX(1, EGStoch(EGLerp(6, 1, u)));
+	if (EGRand(0, 1) < MAX(0, (u - 0.3) / 0.7) * 0.5) {
 		int pair = t > 10 ? t - 10 : t + 10; // 14 vs 4, 6 vs 16
 		if (pair >= 1 && pair <= 20 && pair != t) vals[have++] = pair;
 	}
 	for (int tries = 0; tries < 100 && have < k; tries++) {
-		int v = L->findNear ? t + EGRandInt(-L->findNear, L->findNear) : EGRandInt(L->findLo, L->findHi);
+		int v = near ? t + EGRandInt(-near, near) : EGRandInt(lo, hi);
 		if (v < 1 || v > 20 || v == t) continue;
-		if (!L->findNear && abs(v - t) < 2) continue; // early levels: clearly different numerals
+		if (!near && abs(v - t) < 2) continue; // early on: clearly different numerals
 		BOOL dup = NO;
 		for (int i = 0; i < have; i++) if (vals[i] == v) dup = YES;
 		if (!dup) vals[have++] = v;
@@ -1080,15 +1287,34 @@ typedef NS_ENUM(int, EGSnowItem) { EGSnowItemPenguin, EGSnowItemMitten, EGSnowIt
 
 #pragma mark - More or fewer
 
-- (void)setupMore {
-	const EGSnowLevel *L = [self lv];
-	int big = EGRandInt(MAX(2, L->moreMax / 2), L->moreMax);
-	int hi = MIN((int)floor(big * L->moreRatio), big - 1);
-	int lo = MAX(1, (int)ceil(big * (L->moreRatio - 0.25)));
+// "More" and "fewer" are separate skills: 3-year-olds often answer "less" questions as if
+// they meant "more", so fewer gets its own level and its own introduction. While fewer is
+// new (or going badly), each Compare task is an intro: a more question, then the game
+// shows the other sled ("This sled has fewer. Fewer means not as many."), then a fresh
+// fewer question. After that, Compare tasks alternate more and fewer.
+- (void)setupCompare {
+	if (_autoPlay) _compareMode = (EGCompareMode)((gAutoTask / EGSnowTaskKinds) % 3);
+	else if (_skFewer.trials < 6 || (_skFewer.trials >= 4 && [_skFewer recentSuccess] < 0.4)) _compareMode = EGCompareIntro;
+	else {
+		_compareMode = _nextFewer ? EGCompareFewer : EGCompareMore;
+		_nextFewer = !_nextFewer;
+	}
+	[self askCompareFewer:_compareMode == EGCompareFewer];
+}
+
+// Sets up one sled question. Sizes: the bigger sled has about 3..6 penguins at the bottom
+// of the skill and 10..20 at the top; the smaller/bigger ratio rises from at most 0.5
+// (easy to see) to at most 0.85 (17 vs 20).
+- (void)askCompareFewer:(BOOL)fewer {
+	_askFewer = fewer;
+	CGFloat u = [self beginTrial:fewer ? _skFewer : _skMore];
+	CGFloat ratio = EGLerp(0.5, 0.85, u);
+	int big = MAX(3, MIN(kMaxCount, EGStoch(EGLerp(EGLerp(3, 10, u), EGLerp(6, 20, u), EGRand(0, 1)))));
+	int hi = MIN((int)floor(big * ratio), big - 1);
+	int lo = MAX(1, (int)ceil(big * (ratio - 0.25)));
 	if (lo > hi) lo = hi;
 	int small = EGRandInt(lo, hi);
 	int bigSide = (int)arc4random_uniform(2);
-	BOOL fewer = L->fewer && arc4random_uniform(10) < 3;
 	_groupSize[bigSide] = big;
 	_groupSize[1 - bigSide] = small;
 	_correct = fewer ? 1 - bigSide : bigSide;
@@ -1114,6 +1340,7 @@ typedef NS_ENUM(int, EGSnowItem) { EGSnowItemPenguin, EGSnowItemMitten, EGSnowIt
 			[self popIn:p delay:0.25 + 0.03 * i + 0.1 * g];
 		}
 	}
+	[self showCompareSign];
 	[EGSound play:@"snow_jingle" volume:0.5];
 }
 
@@ -1155,14 +1382,383 @@ typedef NS_ENUM(int, EGSnowItem) { EGSnowItemPenguin, EGSnowItemMitten, EGSnowIt
 			[EGSound say:[s numberVoice:s->_groupSize[g]]];
 		}];
 	}
-	[self at:2.8 do:^{
+	// Match them up: the penguins on the bigger sled with no partner on the other are extra.
+	[self at:2.9 do:^{
 		EGSnowScene *s = ws;
 		if (!s) return;
-		[EGSound say:[s->_prompt isEqualToString:@"snow_fewer"] ? @"snow_this_fewer" : @"snow_this_more"];
+		[s showExtras];
+		[EGSound say:@"snow_extras"];
+	}];
+	[self at:5.3 do:^{
+		EGSnowScene *s = ws;
+		if (!s) return;
+		[EGSound say:s->_askFewer ? @"snow_this_fewer" : @"snow_this_more"];
 		[s glowAt:[s sledCenter:s->_correct] size:CGSizeMake(360, 330)];
 		s->_sleds[1 - s->_correct].alpha = 0.5;
 		s->_busy = NO;
 	}];
+	if (_askFewer && _skFewer.trials < 12) {
+		[self at:6.8 do:^{
+			EGSnowScene *s = ws;
+			if (s && !s->_busy) [EGSound say:@"snow_fewer_means"];
+		}];
+	}
+}
+
+- (int)biggerSled {
+	return _groupSize[0] > _groupSize[1] ? 0 : 1;
+}
+
+// Tints and hops the bigger sled's unmatched penguins (rows of five line up across sleds).
+- (void)showExtras {
+	int g = [self biggerSled], small = _groupSize[1 - g];
+	int start = g == 0 ? 0 : _groupSize[0];
+	for (int i = start + small; i < start + _groupSize[g] && i < (int)_items.count; i++) {
+		SKSpriteNode *p = _items[i];
+		p.color = EGRGB(255, 205, 80);
+		p.colorBlendFactor = 0.55;
+		[p runAction:[SKAction sequence:@[ [SKAction waitForDuration:0.08 * (i - start - small)],
+			[SKAction moveByX:0 y:24 duration:0.14], [SKAction moveByX:0 y:-24 duration:0.14] ]]];
+	}
+	[EGSound play:@"sparkle" volume:0.4];
+}
+
+- (void)clearSleds {
+	for (SKSpriteNode *n in _items) {
+		[n removeAllActions];
+		n.hidden = YES;
+		[_itemPool addObject:n];
+	}
+	[_items removeAllObjects];
+	for (int i = 0; i < 2; i++) {
+		[_sleds[i] removeAllActions];
+		_sleds[i].hidden = YES;
+		[_badges[i] removeAllActions];
+		_badges[i].hidden = YES;
+	}
+	[_compareSign removeAllActions];
+	_compareSign.hidden = YES;
+	[self hideGlow];
+}
+
+// Intro, after the more question is answered: model "fewer" on the same sleds, then ask a
+// fresh fewer question.
+- (void)introduceFewer {
+	_busy = YES;
+	int more = [self biggerSled];
+	[EGSound say:@"snow_this_more"];
+	[self showExtras];
+	__weak EGSnowScene *ws = self;
+	[self at:1.8 do:^{
+		EGSnowScene *s = ws;
+		if (!s) return;
+		int fewer = 1 - more;
+		[s glowAt:[s sledCenter:fewer] size:CGSizeMake(360, 330)];
+		[s jiggleSled:fewer];
+		s->_compareSign.texture = [s compareSignFewer:YES];
+		[s bounce:s->_compareSign];
+		[EGSound say:@"snow_this_fewer"];
+	}];
+	[self sayTask:@"snow_fewer_means" after:3.5];
+	[self at:6.0 do:^{
+		EGSnowScene *s = ws;
+		if (!s) return;
+		[s clearSleds];
+		[s resetTrialState];
+		[s askCompareFewer:YES];
+		[s sayTask:s->_prompt after:0.6];
+		s->_busy = NO;
+	}];
+}
+
+#pragma mark - Write the number (tracing)
+
+// Level 1..12. The frontier walks through the single digits from easiest to hardest
+// (1 7 4 6 9 2 3 5 8), mixing in ones already reached; past 9.5 two-digit numbers
+// (10..20) come in, more often and up to higher numbers as the level rises.
+- (int)pickTraceNumber:(CGFloat)level {
+	if (level > 9.5 && EGRand(0, 1) < MIN(0.75, 0.15 + (level - 9.5) * 0.25)) {
+		int hi = MIN(20, 10 + EGStoch((level - 9.5) * 4));
+		return EGRandInt(10, MAX(10, hi));
+	}
+	CGFloat frontier = MAX(0, MIN(8, level - 1));
+	int idx = EGRand(0, 1) < 0.6 ? EGStoch(frontier) : EGRandInt(0, (int)floor(frontier));
+	return kEGTDigitOrder[MAX(0, MIN(8, idx))];
+}
+
+- (CGPoint)tracePoint:(int)i {
+	return CGPointMake(_tp[i].x, _tp[i].y);
+}
+
+- (UIColor *)strokeColor:(int)k {
+	static NSArray<UIColor *> *colors;
+	if (!colors) colors = @[ EGRGB(110, 190, 255), EGRGB(255, 130, 190), EGRGB(180, 140, 255), EGRGB(110, 225, 170) ];
+	return colors[k % colors.count];
+}
+
+- (void)setupTrace {
+	CGFloat u = [self beginTrial:_skTrace];
+	CGFloat level = _skTrace.minLevel + u * (_skTrace.maxLevel - _skTrace.minLevel);
+	int n = [self pickTraceNumber:level];
+	for (int tries = 0; tries < 4 && n == _lastTraced; tries++) n = [self pickTraceNumber:level];
+	_lastTraced = n;
+	_target = n;
+	_prompt = [NSString stringWithFormat:@"snow_trace_%d", n];
+	// Tolerance: how far from the path her finger may stray, 95 pt down to 64 pt.
+	_traceTol = EGLerp(95, 64, u);
+	_idleDelay = EGLerp(6, 9, u);
+	_numChoices = 0;
+
+	int digits[2] = { n % 10, 0 }, nd = 1;
+	if (n >= 10) { digits[0] = n / 10; digits[1] = n % 10; nd = 2; }
+	CGFloat k = nd == 2 ? kTraceTwoDigit : 1, s = kTraceScale * k;
+	CGFloat w = EGT_BOX_W * s, h = EGT_BOX_H * s, gap = 40;
+	CGFloat left = kPlayCenterX - (nd * w + (nd - 1) * gap) / 2, top = 455 + h / 2;
+	_tpCount = 0;
+	_tStrokes = 0;
+	for (int i = 0; i < nd; i++) {
+		CGFloat ox = left + i * (w + gap);
+		egt_build_digit(digits[i], ox, top, s, kTraceStep, _tp, &_tpCount, kTracePoints, _tStart, &_tStrokes);
+		SKSpriteNode *g = _ghost[i];
+		g.texture = [self ghostForDigit:digits[i]];
+		g.size = CGSizeMake(g.texture.size.width * k, g.texture.size.height * k);
+		g.position = CGPointMake(ox - kTracePad * k, top - h - kTracePad * k);
+		g.hidden = NO;
+		g.alpha = 0;
+		[g runAction:[SKAction fadeInWithDuration:0.4]];
+	}
+	_tStart[_tStrokes] = _tpCount;
+
+	// Lay the trail out once: a bead every few points along each stroke, plus its end.
+	int every = MAX(3, (int)ceil((double)_tpCount / (kBeadPool - 2 * _tStrokes)));
+	_beadCount = 0;
+	for (int st = 0; st < _tStrokes; st++) {
+		int a = _tStart[st], b = _tStart[st + 1] - 1;
+		for (int i = a; i <= b && _beadCount < kBeadPool; i += every) _beadPt[_beadCount++] = i;
+		if (_beadCount < kBeadPool && _beadPt[_beadCount - 1] != b) _beadPt[_beadCount++] = b;
+	}
+	for (int i = 0; i < _beadCount; i++) {
+		SKSpriteNode *b = _beads[i];
+		b.position = [self tracePoint:_beadPt[i]];
+		b.size = CGSizeMake(56 * k, 56 * k);
+		b.hidden = YES;
+	}
+	_beadShown = _demoShown = 0;
+	_tStroke = 0;
+	_tCur = 0;
+	_turn = _demo = _autoTrace = _fingerDown = NO;
+	_traceLayer.hidden = NO;
+	_follower.position = [self tracePoint:0];
+	_follower.zRotation = 0;
+	_follower.hidden = NO;
+	[self popIn:_follower delay:0.3];
+	_startDot.hidden = YES;
+
+	__weak EGSnowScene *ws = self;
+	[self at:2.9 do:^{ [ws startDemoAll:YES]; }];
+}
+
+- (void)placeStartDot:(int)stroke {
+	_startDot.position = [self tracePoint:_tStart[stroke]];
+	_startDot.hidden = NO;
+	[_startDot removeAllActions];
+	[_startDot setScale:1];
+	[_startDot runAction:[SKAction repeatActionForever:[SKAction sequence:@[
+		[SKAction scaleTo:1.3 duration:0.45], [SKAction scaleTo:0.9 duration:0.45] ]]]];
+}
+
+- (void)hideStartDot {
+	if (_startDot.hidden) return;
+	[_startDot removeAllActions];
+	_startDot.hidden = YES;
+}
+
+// The demo snowflake glides each stroke in order (all of them before her first turn, or
+// just the rest of the current one when she's stuck), leaving a pale trail.
+- (void)startDemoAll:(BOOL)all {
+	_demo = YES;
+	_demoAll = all;
+	_demoStroke = all ? 0 : _tStroke;
+	_demoPos = all ? 0 : _tCur - _tStart[_tStroke];
+	_demoPause = 0.35;
+	_demoShown = all ? 0 : _beadShown;
+	[_follower removeActionForKey:@"glide"];
+	_follower.position = [self tracePoint:_tStart[_demoStroke] + (int)_demoPos];
+	[self placeStartDot:_demoStroke];
+}
+
+- (void)endDemo {
+	_demo = NO;
+	for (int i = _beadShown; i < _demoShown; i++) _beads[i].hidden = YES;
+	_demoShown = _beadShown;
+	SKAction *back = [SKAction moveTo:[self tracePoint:_tCur] duration:0.35];
+	back.timingMode = SKActionTimingEaseInEaseOut;
+	[_follower runAction:back withKey:@"glide"];
+	if (_tCur == _tStart[_tStroke]) [self placeStartDot:_tStroke];
+	else [self hideStartDot];
+	_idle = 0;
+	if (!_turn) {
+		_turn = YES;
+		[EGSound say:_traceTurns++ < 3 ? @"snow_trace_go" : @"snow_your_turn"];
+	}
+}
+
+- (void)updateTrace:(CGFloat)dt {
+	if (_demo) {
+		if (_demoPause > 0) {
+			_demoPause -= dt;
+			return;
+		}
+		int a = _tStart[_demoStroke], b = _tStart[_demoStroke + 1] - 1;
+		_demoPos += dt * kDemoSpeed / kTraceStep;
+		int idx = MIN(b, a + (int)_demoPos);
+		_follower.position = [self tracePoint:idx];
+		while (_demoShown < _beadCount && _beadPt[_demoShown] <= idx) {
+			SKSpriteNode *bead = _beads[_demoShown++];
+			bead.color = [UIColor whiteColor];
+			bead.alpha = 0.5;
+			bead.hidden = NO;
+		}
+		if (idx >= b) {
+			if (_demoAll && _demoStroke + 1 < _tStrokes) {
+				_demoStroke++;
+				_demoPos = 0;
+				_demoPause = 0.6;
+				_follower.position = [self tracePoint:_tStart[_demoStroke]];
+				[self placeStartDot:_demoStroke];
+			} else {
+				[self endDemo];
+			}
+		}
+	} else if (_autoTrace) {
+		int b = _tStart[_tStroke + 1] - 1;
+		int next = MIN(b, _tCur + MAX(1, (int)round(dt * kAutoTraceSpeed / kTraceStep)));
+		[self setTraceProgress:next];
+		if (next >= b) [self completeStroke];
+	}
+}
+
+// Moves the follower forward to point idx and fills the trail behind it.
+- (void)setTraceProgress:(int)idx {
+	if (idx <= _tCur) return;
+	_tCur = idx;
+	[_follower removeActionForKey:@"glide"];
+	_follower.position = [self tracePoint:idx];
+	_follower.zRotation = -idx * 0.012;
+	[self hideStartDot];
+	UIColor *c = [self strokeColor:_tStroke];
+	while (_beadShown < _beadCount && _beadPt[_beadShown] <= idx) {
+		SKSpriteNode *b = _beads[_beadShown++];
+		b.color = c;
+		b.alpha = 1;
+		b.hidden = NO;
+	}
+	if (_demoShown < _beadShown) _demoShown = _beadShown;
+}
+
+- (void)completeStroke {
+	int b = _tStart[_tStroke + 1] - 1;
+	[self setTraceProgress:b];
+	[EGSound play:@"snow_chime"];
+	[self burstAt:[self tracePoint:b] color:[self strokeColor:_tStroke] count:8];
+	_tStroke++;
+	_idle = 0;
+	if (_tStroke >= _tStrokes) {
+		[self finishTrace];
+		return;
+	}
+	// Next stroke: the follower hops to its start, which pulses.
+	_tCur = _tStart[_tStroke];
+	SKAction *hop = [SKAction moveTo:[self tracePoint:_tCur] duration:0.4];
+	hop.timingMode = SKActionTimingEaseInEaseOut;
+	[_follower runAction:hop withKey:@"glide"];
+	[self placeStartDot:_tStroke];
+}
+
+- (void)finishTrace {
+	_busy = YES;
+	_turn = _autoTrace = _fingerDown = NO;
+	[self hideStartDot];
+	[EGSound say:[self numberVoice:_target]];
+	[EGSound play:@"snow_traced"];
+	__weak EGSnowScene *ws = self;
+	for (int i = 0; i < 5 && _beadCount > 0; i++) {
+		CGPoint p = [self tracePoint:_beadPt[i * (_beadCount - 1) / 4]];
+		[self at:0.12 * i do:^{ [ws burstAt:p color:[ws randomBrightColor] count:6]; }];
+	}
+	[_follower runAction:[SKAction group:@[ [SKAction rotateByAngle:-2 * M_PI duration:0.9],
+		[SKAction sequence:@[ [SKAction scaleTo:1.5 duration:0.3], [SKAction scaleTo:1 duration:0.4] ]] ]]];
+	SKAction *shimmer = [SKAction sequence:@[ [SKAction scaleTo:1.3 duration:0.15], [SKAction scaleTo:1 duration:0.2] ]];
+	for (int i = 0; i < _beadShown; i++)
+		[_beads[i] runAction:[SKAction sequence:@[ [SKAction waitForDuration:0.6 * i / MAX(1, _beadShown)], shimmer ]]];
+	[self at:1.1 do:^{ [ws praise]; }];
+	[self succeedAfter:2.0];
+}
+
+- (void)clearTrace {
+	_demo = _turn = _autoTrace = _fingerDown = NO;
+	if (_traceLayer.hidden) return;
+	_traceLayer.hidden = YES;
+	for (SKSpriteNode *b in _beads) {
+		[b removeAllActions];
+		[b setScale:1];
+		b.hidden = YES;
+	}
+	for (int i = 0; i < 2; i++) _ghost[i].hidden = YES;
+	[_follower removeAllActions];
+	[_follower setScale:1];
+	_follower.hidden = YES;
+	[self hideStartDot];
+}
+
+- (BOOL)traceTouchBegan:(CGPoint)p {
+	if (_demo && _demoAll) {
+		// Watch first: the snowflake is showing the way.
+		[self bounce:_follower];
+		return YES;
+	}
+	if (_demo) [self endDemo]; // a replay: her touch takes over
+	if (!_turn) return NO;
+	_fingerDown = YES;
+	_nudged = NO;
+	_lastFinger = p;
+	[self dragTraceTo:p];
+	return YES;
+}
+
+- (void)dragTraceTo:(CGPoint)p {
+	int last = _tStart[_tStroke + 1] - 1;
+	int cur = egt_drag(_tp, _tCur, last, (EGTPt){ _lastFinger.x, _lastFinger.y }, (EGTPt){ p.x, p.y }, _traceTol, kTraceStep);
+	_lastFinger = p;
+	if (cur > _tCur) {
+		_idle = 0;
+		[self setTraceProgress:cur];
+		if (cur >= last - 2) [self completeStroke];
+	} else if (!_nudged && EGDist(p, [self tracePoint:_tCur]) > _traceTol + 60) {
+		// Away from the snowflake: show her where to go (once per touch).
+		_nudged = YES;
+		[self bounce:_follower];
+		if (_tCur == _tStart[_tStroke]) [self placeStartDot:_tStroke];
+	}
+}
+
+// No progress for _idleDelay (6..9 s): replay the demo from where she is (twice), then
+// the snowflake finishes the numeral itself and the trial counts as missed.
+- (void)tickTraceIdle {
+	// (A finger resting on the glass, e.g. a palm, gets twice as long before a replay.)
+	if (!_turn || _demo || _autoTrace || _busy || _idle < (_fingerDown ? 2 : 1) * _idleDelay) return;
+	_idle = 0;
+	_idleStage++;
+	_hinted = YES;
+	if (_idleStage >= 3) {
+		[self recordOutcome:EGOutcomeMissed];
+		_autoTrace = YES;
+		_fingerDown = NO;
+		[self hideStartDot];
+		return;
+	}
+	[EGSound say:@"snow_trace_again"];
+	[self startDemoAll:NO];
 }
 
 #pragma mark - Hints and feedback
@@ -1201,27 +1797,34 @@ typedef NS_ENUM(int, EGSnowItem) { EGSnowItemPenguin, EGSnowItemMitten, EGSnowIt
 
 - (void)missed {
 	[EGSound play:@"snow_hint" volume:0.6];
-	if (_firstTry) {
-		_firstTry = NO;
-		if (!_hinted) [self recordResult:NO];
-	}
+	_firstTry = NO; // scored as Hinted when she gets there
 }
 
+// Reminders after _idleDelay seconds without a touch (8 s low down, 12 s at the top of a
+// skill), at most three per trial.
 - (void)tickIdle:(CGFloat)dt {
 	_idle += dt;
-	if (_idle < 10 || _idleStage >= 3) return;
+	if (_task == EGSnowTaskTrace) {
+		[self tickTraceIdle];
+		return;
+	}
+	if (_idle < _idleDelay || _idleStage >= 3) return;
 	_idle = 0;
 	_idleStage++;
 	[EGSound say:_prompt];
 	if (_task == EGSnowTaskCount || _task == EGSnowTaskCatch) {
+		// Counting can't go wrong; a reminder makes it Hinted, drifting off for three is Missed.
+		_hinted = YES;
+		if (_idleStage >= 3) [self recordOutcome:EGOutcomeMissed];
 		EGFlake *f = _flakes.firstObject;
 		if (f) [self bounce:f];
 		return;
 	}
-	if (_idleStage >= 2 && !_hinted) {
-		// Still stuck: show the answer. Not scored either way.
+	if (_idleStage >= 2) {
+		// Still stuck: show the answer.
 		_hinted = YES;
-		if (_task == EGSnowTaskMore) [self glowAt:[self sledCenter:_correct] size:CGSizeMake(360, 330)];
+		[self recordOutcome:EGOutcomeMissed];
+		if (_task == EGSnowTaskCompare) [self glowAt:[self sledCenter:_correct] size:CGSizeMake(360, 330)];
 		else [self glowChoice:_correct];
 	}
 }
@@ -1251,7 +1854,7 @@ typedef NS_ENUM(int, EGSnowItem) { EGSnowItemPenguin, EGSnowItemMitten, EGSnowIt
 	__weak EGSnowScene *ws = self;
 	if (_task == EGSnowTaskHowMany) for (SKSpriteNode *it in _items) [self bounce:it];
 	[self at:0.9 do:^{ [ws praise]; }];
-	[self succeedScored:YES after:1.2];
+	[self succeedAfter:1.2];
 }
 
 #pragma mark - Touch
@@ -1288,14 +1891,31 @@ typedef NS_ENUM(int, EGSnowItem) { EGSnowItemPenguin, EGSnowItemMitten, EGSnowIt
 			[self tapChoice:c];
 			return YES;
 		}
-		case EGSnowTaskMore: {
+		case EGSnowTaskCompare: {
 			int g = [self sledAt:p];
 			if (g < 0) return NO;
 			[self tapSled:g];
 			return YES;
 		}
+		case EGSnowTaskTrace: {
+			if (_fingerDown && touch != _traceTouch) return YES; // one tracing finger at a time
+			BOOL hit = [self traceTouchBegan:p];
+			if (_fingerDown) _traceTouch = touch;
+			return hit;
+		}
 		default: return NO;
 	}
+}
+
+- (void)touchMoved:(UITouch *)touch at:(CGPoint)p {
+	if (_task != EGSnowTaskTrace || !_fingerDown || touch != _traceTouch || !_turn || _busy || _celebrating) return;
+	if (_demo) [self endDemo]; // a replay started while her finger rested: she takes over
+	[self dragTraceTo:p];
+}
+
+- (void)touchEnded:(UITouch *)touch at:(CGPoint)p {
+	// Lifting keeps her progress; the next touch carries on from the snowflake.
+	if (touch == _traceTouch) _fingerDown = NO;
 }
 
 - (void)tapChoice:(int)c {
@@ -1335,7 +1955,14 @@ typedef NS_ENUM(int, EGSnowItem) { EGSnowItemPenguin, EGSnowItemMitten, EGSnowIt
 		[EGSound play:@"snow_ding" volume:0.7];
 		[self jiggleSled:g];
 		[self burstAt:[self sledCenter:g] color:EGRGB(255, 235, 140) count:12];
-		[EGSound say:[_prompt isEqualToString:@"snow_fewer"] ? @"snow_this_fewer" : @"snow_this_more"];
+		if (_compareMode == EGCompareIntro && !_askFewer) {
+			[self recordOutcome:[self earnedOutcome]];
+			[self hideGlow];
+			_sleds[1 - g].alpha = 1;
+			[self introduceFewer];
+			return;
+		}
+		[EGSound say:_askFewer ? @"snow_this_fewer" : @"snow_this_more"];
 		__weak EGSnowScene *ws = self;
 		[self at:1.3 do:^{ [ws praise]; }];
 		// The sled glides off with its penguins.
@@ -1344,7 +1971,7 @@ typedef NS_ENUM(int, EGSnowItem) { EGSnowItemPenguin, EGSnowItemMitten, EGSnowIt
 		[_sleds[g] runAction:glide];
 		int start = g == 0 ? 0 : _groupSize[0];
 		for (int i = start; i < start + _groupSize[g] && i < (int)_items.count; i++) [_items[i] runAction:glide];
-		[self succeedScored:YES after:1.6];
+		[self succeedAfter:1.6];
 		return;
 	}
 	[self jiggleSled:g];
@@ -1449,13 +2076,44 @@ typedef NS_ENUM(int, EGSnowItem) { EGSnowItemPenguin, EGSnowItemMitten, EGSnowIt
 			break;
 		}
 		case EGSnowTaskFind: [self autoAnswer]; break;
-		case EGSnowTaskMore: {
+		case EGSnowTaskCompare: {
 			int g = (_firstTry && arc4random_uniform(3) == 0) ? 1 - _correct : _correct;
 			[self simulateTapAt:[self sledCenter:g]];
 			break;
 		}
+		case EGSnowTaskTrace: [self autoTrace]; break;
 		default: break;
 	}
+}
+
+// Traces like a child: a wobbly chunk of path per step from the snowflake, sometimes a
+// scribble away from it. Some visits stall so the idle replay (one in three) or the
+// snowflake finishing by itself (one in three) runs.
+- (void)autoTrace {
+	if (_demo && _demoAll) {
+		if (arc4random_uniform(4) == 0) [self simulateTapAt:_follower.position];
+		return;
+	}
+	int stall = (gAutoTask / EGSnowTaskKinds) % 3;
+	if ((stall == 1 && _idleStage == 0) || stall == 2 || !_turn) return;
+	if (arc4random_uniform(6) == 0) {
+		CGPoint p = CGPointMake(EGRand(400, 950), EGRand(200, 650));
+		[self touchBegan:nil at:p];
+		[self touchMoved:nil at:CGPointMake(p.x + 40, p.y - 30)];
+		[self touchEnded:nil at:p];
+		return;
+	}
+	CGPoint p = CGPointMake(_follower.position.x + EGRand(-12, 12), _follower.position.y + EGRand(-12, 12));
+	[self touchBegan:nil at:p];
+	int idx = _tCur;
+	for (int k = 0; k < 8 && _turn && _tStroke < _tStrokes; k++) {
+		int last = _tStart[_tStroke + 1] - 1;
+		idx = MIN(last, MAX(idx, _tCur) + 9);
+		CGPoint q = [self tracePoint:idx];
+		CGFloat wob = sin(idx * 0.07) * _traceTol * 0.5;
+		[self touchMoved:nil at:CGPointMake(q.x + wob, q.y - wob * 0.5)];
+	}
+	[self touchEnded:nil at:p];
 }
 
 - (void)autoAnswer {
