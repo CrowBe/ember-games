@@ -1,0 +1,3 @@
+# Pronunciation overrides, applied to every line before synthesis: engine|Word|Replacement
+# engine is kokoro, piper, chatterbox or * (all). Matches whole words, case-sensitive.
+# Kokoro also accepts phonemes inline, e.g. kokoro|A|[A](/ˈA/)
