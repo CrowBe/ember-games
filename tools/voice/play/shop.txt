@@ -50,7 +50,7 @@ shop_welcome|Welcome to the shop!
 shop_scan_them|Now scan them! Beep, beep!
 shop_all_scanned|All scanned!
 shop_put_coins|Put the coins in the drawer!
-shop_coins_enough|That's enough coins!
+shop_press_ok|Press the green button!
 shop_look_here|Look over here!
 shop_count_together|Let's count together!
 shop_celebrate|Hooray! The shop is sparkling. You're a wonderful shopkeeper!
