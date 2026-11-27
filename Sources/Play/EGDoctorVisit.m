@@ -20,7 +20,7 @@
 	t.halo.alpha = 0;
 	[t.halo runAction:[SKAction repeatActionForever:[SKAction sequence:@[
 		[SKAction fadeAlphaTo:1 duration:0.45], [SKAction fadeAlphaTo:0.3 duration:0.45] ]]]];
-	[self bounce:t];
+	[self pop:t];
 }
 
 // Glow around a part (the first ring) or, with a second part, both.
@@ -283,7 +283,7 @@
 		[EGSound play:@"doctor_door" volume:0.6];
 		[s->_doorLeaf runAction:[SKAction scaleXTo:0.14 duration:0.45]];
 		[s->_patient runAction:[SKAction fadeInWithDuration:0.3]];
-		[s bounce:s->_patient];
+		[s pop:s->_patient];
 	}];
 	[self later:1.5 run:^(EGDoctorScene *s) {
 		if (s->_phase == DrPhasePeek) [s speak:@[ @"doctor_knock" ] after:0];
@@ -292,9 +292,9 @@
 
 - (void)knock {
 	[EGSound play:@"doctor_knock"];
-	[self bounce:_doorLeaf];
+	[self pop:_doorLeaf];
 	if (_phase == DrPhasePeek && _peekKnocks > 0) {
-		[self bounce:_patient];
+		[self pop:_patient];
 		[self speak:@[ @"doctor_knock" ] after:0.4];
 	}
 }
@@ -472,7 +472,6 @@
 	[self recordStepSkills];
 	_stepsDone++;
 	[self hideRings];
-	[self hush];
 	NSMutableArray *say = [lines mutableCopy];
 	if (_visit.nervous && !_braveSaid) {
 		_braveSaid = YES;
@@ -535,7 +534,7 @@
 		if (!me) return;
 		[EGSound play:@"doctor_sticker"];
 		[me burstAt:dest color:EGRGB(255, 215, 60) count:8];
-		[me bounce:me->_chart];
+		[me pop:me->_chart];
 		[s removeFromParent];
 		[me->_chartAnimals addObject:animal];
 		[me redrawChart];
@@ -545,7 +544,7 @@
 
 - (void)hopOut {
 	if (_phase != DrPhaseLeave) return;
-	[self clearAllRingsAndMarks];
+	[self hideRings];
 	SKAction *wave = [SKAction sequence:@[ [SKAction rotateToAngle:0.12 duration:0.12], [SKAction rotateToAngle:-0.12 duration:0.2],
 		[SKAction rotateToAngle:0.12 duration:0.2], [SKAction rotateToAngle:0 duration:0.12] ]];
 	[_patient runAction:wave];
@@ -564,12 +563,10 @@
 		[s->_patient runAction:[SKAction fadeOutWithDuration:0.25]];
 		[s->_doorLeaf runAction:[SKAction scaleXTo:1 duration:0.35]];
 	}];
-	BOOL full = _chartAnimals.count + 1 >= 5;   // this sticker is the fifth
 	[self later:0.8 + 2.4 run:^(EGDoctorScene *s) {
 		if (s->_chartAnimals.count >= 5) [s chartCelebration];
 		[s later:s->_chartAnimals.count >= 5 ? 4.6 : 1.0 run:^(EGDoctorScene *s2) { [s2 startNextVisit]; }];
 	}];
-	(void)full;
 }
 
 // The sticker chart is full: a cheer, the stickers dance, and the chart starts again.
@@ -590,10 +587,6 @@
 			[s2 saveProgress];
 		}];
 	}];
-}
-
-- (void)clearAllRingsAndMarks {
-	[self hideRings];
 }
 
 @end

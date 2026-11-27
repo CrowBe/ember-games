@@ -102,8 +102,8 @@ static void propSheets(void) {
 	place(c, 190, 400, DR_DOOR_X, 768 - DR_DOOR_Y, 1, fDoor, 0, 0);
 	patient(c, DR_PATIENT_X, 768 - DR_PATIENT_Y, 1, DrBunny, DrMoodHappy);
 	place(c, 1024, DR_TRAY_H, 512, 768 - DR_TRAY_H / 2, 1, fTray, 0, 0);
-	place(c, 250, 230, DR_CHART_X, 768 - DR_CHART_Y, 1, fChart, 0, 0);
-	for (int i = 0; i < 3; i++) place(c, 64, 64, DR_CHART_X + DrChartSlot(i).x, 768 - DR_CHART_Y - DrChartSlot(i).y, 1, fBadge, i * 2, 0);
+	place(c, 250, 230, DR_CHART_X, 768 - DR_CHART_Y, DR_CHART_SCALE, fChart, 0, 0);
+	for (int i = 0; i < 3; i++) place(c, 64, 64, DR_CHART_X + DrChartSlot(i).x * DR_CHART_SCALE, 768 - DR_CHART_Y - DrChartSlot(i).y * DR_CHART_SCALE, DR_CHART_SCALE, fBadge, i * 2, 0);
 	DrFn icons[8] = { fSteth, fThermo, fPlBox, fMed, fCream, fScan, fTissueBox, fScope };
 	for (int i = 0; i < 8; i++) place(c, DR_ICON, DR_ICON, DR_SLOT_W * i + DR_SLOT_W / 2, 768 - 82, 1, icons[i], 0, 0);
 	place(c, 100, 136, 700, 300, 1, fHand, 0, 0);

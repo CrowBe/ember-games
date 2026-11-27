@@ -295,6 +295,7 @@ static const CGPoint kBottleDock = { 745, 410 };
 // The tool does its thing; afterwards the step is judged (unless this is a demo).
 - (void)runEffect:(DrToolNode *)t part:(int)part side:(int)side at:(DrPt)local forDemo:(BOOL)demo {
 	_toolBusy = YES;
+	if (!demo) [self hush];    // older prompts are stale now; what this drop says queues up in order
 	NSTimeInterval d = 0.8;
 	BOOL judged = YES;     // does the drop go on to -judge?
 	BOOL goHome = YES;
@@ -623,7 +624,6 @@ static const CGPoint kBottleDock = { 745, 410 };
 	if (!st) return;
 	_wrongTools++;
 	_toolHinted = YES;
-	[self hush];
 	NSMutableArray *say = [NSMutableArray array];
 	[say addObject:DrClipS("still", DrAilmentName(_visit.ailment))];
 	if (st->tool < DrTrayCount) {
@@ -655,7 +655,6 @@ static const CGPoint kBottleDock = { 745, 410 };
 	int want = st->parts[0];
 	if (st->nparts == 2 && (_partsDone & 1)) want = st->parts[1];
 	if (want < 0) return;
-	[self hush];
 	NSArray *say = @[ DrClipS("thats", DrPartTable()[touched].name), DrClipS("find", DrPartTable()[want].name) ];
 	NSTimeInterval dur = [self speak:say after:0.2];
 	_idle = -dur;
@@ -681,8 +680,7 @@ static const CGPoint kBottleDock = { 745, 410 };
 				} else {
 					_wrongTargets++;
 					_aimHinted = YES;
-					[self hush];
-					NSTimeInterval dur = [self speak:@[ @"doctor_nothing_here" ] after:0.2];
+									NSTimeInterval dur = [self speak:@[ @"doctor_nothing_here" ] after:0.2];
 					_idle = -dur;
 					if (_wrongTargets >= 2) [self ringPart:DrEar side:_visit.side];
 				}
@@ -696,8 +694,7 @@ static const CGPoint kBottleDock = { 745, 410 };
 			} else {
 				_wrongTargets++;
 				_aimHinted = YES;
-				[self hush];
-				NSString *thats = DrClipS("thats", DrPartTable()[part].name);
+							NSString *thats = DrClipS("thats", DrPartTable()[part].name);
 				NSTimeInterval dur = [self speak:@[ thats, DrClipS("find", _visit.limb < 2 ? "arm" : "leg") ] after:0.2];
 				_idle = -dur;
 				[self ringPoint:DrBreakPoint(_visit.limb) radius:50];
@@ -707,10 +704,9 @@ static const CGPoint kBottleDock = { 745, 410 };
 		}
 		case DrDab:
 			// Cream dropped where there is no spot: the first time is fine, then say what to do.
-			if (++_emptyDrops >= 2 && !_countHinted) {
+			if (!_dabbedThisDrag && ++_emptyDrops >= 2 && !_countHinted) {
 				_countHinted = YES;
-				[self hush];
-				NSTimeInterval dur = [self speak:@[ @"doctor_dab_spots" ] after:0.2];
+							NSTimeInterval dur = [self speak:@[ @"doctor_dab_spots" ] after:0.2];
 				_idle = -dur;
 			}
 			break;
@@ -737,7 +733,9 @@ static const CGPoint kBottleDock = { 745, 410 };
 			if (!all) {
 				[self setBaseMoodForProgress];
 				[EGSound play:@"sparkle" volume:0.5];
-				return;     // the plaster already said its part; "and one on..." follows from the prompt
+				int other = st->parts[hitIdx == 0 ? 1 : 0];
+				[self speak:@[ DrClipS("andon", DrPartTable()[other].name) ] after:0.1];   // after "Elbow!"
+				return;
 			}
 			[self finishStepWithReaction:@[ [NSString stringWithFormat:@"doctor_better_%d", 1 + (int)DrRnd(3)] ]];
 			break;
@@ -904,6 +902,7 @@ static const CGPoint kBottleDock = { 745, 410 };
 - (void)dabSpot:(int)i {
 	DrStep *st = [self step];
 	_spotMask |= 1u << i;
+	_dabbedThisDrag = YES;
 	_counted++;
 	int k = _counted;
 	SKSpriteNode *spot = _spotNodes[i];

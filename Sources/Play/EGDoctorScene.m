@@ -197,6 +197,16 @@ static NSTimeInterval VoiceLength(NSString *voice) {
 	_quietAt = 0;
 }
 
+// A little squash and stretch that returns to whatever scale the node had (EGScene's -bounce:
+// resets to 1, which would undo the patient's perspective scale or the tray's 0.9).
+- (void)pop:(SKNode *)n {
+	if (!n) return;
+	CGFloat sx = n.xScale, sy = n.yScale;
+	[n removeActionForKey:@"pop"];
+	[n runAction:[SKAction sequence:@[ [SKAction group:@[ [SKAction scaleXTo:sx * 1.15 duration:0.1], [SKAction scaleYTo:sy * 1.15 duration:0.1] ]],
+		[SKAction group:@[ [SKAction scaleXTo:sx duration:0.12], [SKAction scaleYTo:sy duration:0.12] ]] ]] withKey:@"pop"];
+}
+
 #pragma mark - Moods
 
 - (void)setMood:(int)mood {
@@ -316,6 +326,7 @@ static NSTimeInterval VoiceLength(NSString *voice) {
 
 - (void)beginDrag:(DrToolNode *)t at:(CGPoint)p touch:(UITouch *)touch {
 	_dragging = YES;
+	_dabbedThisDrag = NO;
 	_dragTouch = touch;
 	_dragTool = t;
 	[t removeActionForKey:@"move"];
@@ -351,7 +362,7 @@ static NSTimeInterval VoiceLength(NSString *voice) {
 
 - (void)countStickers {
 	[EGSound play:@"sparkle" volume:0.6];
-	[self bounce:_chart];
+	[self pop:_chart];
 	NSMutableArray *lines = [NSMutableArray array];
 	for (NSUInteger i = 0; i < _chartAnimals.count; i++) [lines addObject:[NSString stringWithFormat:@"doctor_n_%d", (int)i + 1]];
 	if (!lines.count) return;

@@ -85,7 +85,7 @@ static const NSTimeInterval kDrTeachAgain = 6 * 86400;
 	NSMutableDictionary<NSString *, NSNumber *> *_taught;
 	DrPt _spots[10];
 	unsigned _spotMask;                            // spots already dabbed
-	BOOL _braveSaid, _nextGuided, _toolGlowOn, _found, _lensOver;
+	BOOL _braveSaid, _nextGuided, _toolGlowOn, _found, _lensOver, _dabbedThisDrag;
 	NSTimeInterval _demoNarration;
 	int _peekKnocks;
 
@@ -133,6 +133,7 @@ static const NSTimeInterval kDrTeachAgain = 6 * 86400;
 - (void)redrawChart;
 - (CGPoint)chartSlot:(int)i;
 - (void)saveProgress;
+- (void)pop:(SKNode *)n;
 @end
 
 // Visits, hints and skills (EGDoctorVisit.m).
