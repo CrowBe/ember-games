@@ -22,6 +22,9 @@ typedef CGContextRef DrCtx;
 #endif
 
 static float gDrFill[4], gDrStroke[4];
+// Set while one texture's drawing is nested inside another's (the menu tile reuses the patient art):
+// DrBegin then leaves the caller's transform alone.
+static int gDrNested;
 
 DR_FN float DrHexR(unsigned h) { return ((h >> 16) & 255) / 255.0f; }
 DR_FN float DrHexG(unsigned h) { return ((h >> 8) & 255) / 255.0f; }
@@ -37,6 +40,7 @@ DR_FN unsigned DrShade(unsigned h, float f) {
 }
 
 DR_FN void DrBegin(DrCtx c, float w, float h, float cx, float cy) {
+	if (gDrNested) return;
 #ifdef DR_CAIRO
 	cairo_translate(c, w / 2 - cx, h / 2 + cy);
 	cairo_scale(c, 1, -1);
