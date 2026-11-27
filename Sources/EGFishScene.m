@@ -1322,7 +1322,7 @@ static int gAutoCycle; // autoplay walks every level, one task each, across visi
 		[self setIcon:icon mystery:NO look:f.look];
 		[self bounce:icon.art];
 		_fedCount++;
-		NSArray *numbers = @[ @"one", @"two", @"three" ];
+		NSArray *numbers = @[ @"snow_1", @"snow_2", @"snow_3" ];
 		[EGSound say:numbers[MIN(_fedCount, 3) - 1]];
 		[self armIdle:7];
 		if (_fedCount < _task.need) return;

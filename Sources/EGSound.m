@@ -3,40 +3,35 @@
 
 static const int kVoicesPerEffect = 3;
 
-static NSMutableDictionary<NSString *, NSArray<AVAudioPlayer *> *> *gEffects;
-static NSMutableDictionary<NSString *, AVAudioPlayer *> *gVoices;
+// iOS 9 apps get a small file-descriptor budget, and every AVAudioPlayer made from a URL keeps
+// its file open. With ~400 sounds, preloading a player per file crashed the app at launch.
+// So: effect files are read into memory once and their players are made on first use (from
+// NSData, which holds no descriptor); voice lines are opened only when spoken.
+static NSMutableDictionary<NSString *, NSData *> *gEffectData;
+static NSMutableDictionary<NSString *, NSMutableArray<AVAudioPlayer *> *> *gEffects;
+static NSMutableDictionary<NSString *, NSURL *> *gVoiceURLs;
 static AVAudioPlayer *gCurrentVoice;
 
 @implementation EGSound
 
-+ (AVAudioPlayer *)playerFor:(NSURL *)url {
-	AVAudioPlayer *p = [[AVAudioPlayer alloc] initWithContentsOfURL:url error:nil];
-	[p prepareToPlay];
-	return p;
-}
-
 + (void)preload {
-	if (gEffects) return;
+	if (gEffectData) return;
 	// Playback category so sound works even with the side switch on mute.
 	[[AVAudioSession sharedInstance] setCategory:AVAudioSessionCategoryPlayback error:nil];
 	[[AVAudioSession sharedInstance] setActive:YES error:nil];
+	gEffectData = [NSMutableDictionary new];
 	gEffects = [NSMutableDictionary new];
-	gVoices = [NSMutableDictionary new];
+	gVoiceURLs = [NSMutableDictionary new];
 	NSString *dir = [[NSBundle mainBundle].resourcePath stringByAppendingPathComponent:@"Sounds"];
 	for (NSString *file in [[NSFileManager defaultManager] contentsOfDirectoryAtPath:dir error:nil]) {
 		if (![file.pathExtension isEqualToString:@"wav"]) continue;
-		NSURL *url = [NSURL fileURLWithPath:[dir stringByAppendingPathComponent:file]];
+		NSString *path = [dir stringByAppendingPathComponent:file];
 		NSString *base = file.stringByDeletingPathExtension;
 		if ([base hasPrefix:@"sfx_"]) {
-			NSMutableArray *players = [NSMutableArray array];
-			for (int i = 0; i < kVoicesPerEffect; i++) {
-				AVAudioPlayer *p = [self playerFor:url];
-				if (p) [players addObject:p];
-			}
-			gEffects[[base substringFromIndex:4]] = players;
+			NSData *data = [NSData dataWithContentsOfFile:path];
+			if (data) gEffectData[[base substringFromIndex:4]] = data;
 		} else if ([base hasPrefix:@"vo_"]) {
-			AVAudioPlayer *p = [self playerFor:url];
-			if (p) gVoices[[base substringFromIndex:3]] = p;
+			gVoiceURLs[[base substringFromIndex:3]] = [NSURL fileURLWithPath:path];
 		}
 	}
 }
@@ -46,13 +41,22 @@ static AVAudioPlayer *gCurrentVoice;
 }
 
 + (void)play:(NSString *)name volume:(float)volume {
-	NSArray<AVAudioPlayer *> *players = gEffects[name];
-	if (!players.count) return;
-	// Use an idle copy; if all are busy, restart the one furthest along.
+	NSData *data = gEffectData[name];
+	if (!data) return;
+	NSMutableArray<AVAudioPlayer *> *players = gEffects[name];
+	if (!players) gEffects[name] = players = [NSMutableArray array];
+	// Use an idle copy; make another if all are busy; at the cap, restart the one furthest along.
 	AVAudioPlayer *pick = nil;
 	for (AVAudioPlayer *p in players) {
 		if (!p.playing) { pick = p; break; }
-		if (!pick || p.currentTime > pick.currentTime) pick = p;
+	}
+	if (!pick && players.count < kVoicesPerEffect) {
+		pick = [[AVAudioPlayer alloc] initWithData:data error:nil];
+		if (pick) [players addObject:pick];
+	}
+	if (!pick) {
+		for (AVAudioPlayer *p in players)
+			if (!pick || p.currentTime > pick.currentTime) pick = p;
 	}
 	pick.currentTime = 0;
 	pick.volume = volume;
@@ -60,12 +64,11 @@ static AVAudioPlayer *gCurrentVoice;
 }
 
 + (void)say:(NSString *)name {
-	AVAudioPlayer *p = gVoices[name];
-	if (!p) return;
-	if (gCurrentVoice.playing) [gCurrentVoice stop];
-	p.currentTime = 0;
-	[p play];
-	gCurrentVoice = p;
+	NSURL *url = gVoiceURLs[name];
+	if (!url) return;
+	[gCurrentVoice stop];
+	gCurrentVoice = [[AVAudioPlayer alloc] initWithContentsOfURL:url error:nil];
+	[gCurrentVoice play];
 }
 
 @end
