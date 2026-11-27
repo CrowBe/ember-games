@@ -1,34 +1,120 @@
-# animals voice lines: name|text  (name = what code passes to [EGSound say:]; file becomes vo_<name>.wav)
-# Letter names plus whole words only: no isolated letter sounds.
-animals_intro|Let's find letters with our animal friends!
-animals_peekaboo|Peekaboo!
+# Ember's Letters voice lines: name|text  (name = what code passes to [EGSound say:]; file becomes vo_<name>.wav)
+# Letter names plus whole words only: no isolated letter sounds. The game is EGAnimalScene.
+animals_menu|Ember's letters!
+animals_intro|Hi Ember! Let's play with letters!
 animals_new_letter|Ooh, a new letter!
-animals_level_up|Wow! You're getting so good at this!
-animals_round_done|Hooray! You found so many letters!
-# Find the letter (sign trials).
+animals_in_name|That letter is in your name!
+animals_round_done|Hooray, Ember! You know so many letters!
+# Activity openers.
+animals_go_sled|Let's spell Ember on the sled!
+animals_go_trees|Peekaboo! Who's hiding in the trees?
+animals_go_balloons|Balloons! Let's pop some letters!
+animals_go_feed|The animals are hungry for letters!
+animals_go_mittens|Oh no! The mittens are all mixed up!
+animals_sled_next|What comes next?
+animals_spells_ember|That spells Ember!
+animals_pop_done|You popped them all!
+# Letter names alone (sled seats, balloon pops), and kind words for a wrong pick.
+animals_l_E|E!
+animals_l_M|M!
+animals_l_B|B!
+animals_l_C|C!
+animals_l_R|R!
+animals_l_D|D!
+animals_l_S|S!
+animals_l_P|P!
+animals_l_W|W!
+animals_l_H|H!
+animals_l_F|F!
+animals_l_O|O!
+animals_that_E|That one is E.
+animals_that_M|That one is M.
+animals_that_B|That one is B.
+animals_that_C|That one is C.
+animals_that_R|That one is R.
+animals_that_D|That one is D.
+animals_that_S|That one is S.
+animals_that_P|That one is P.
+animals_that_W|That one is W.
+animals_that_H|That one is H.
+animals_that_F|That one is F.
+animals_that_O|That one is O.
+# Find the letter (trees, sled).
 animals_find_E|Find E! E, like Ember!
-animals_find_C|Find the letter C!
-animals_find_D|Find the letter D!
-animals_find_P|Find the letter P!
-animals_find_B|Find the letter B!
-animals_find_S|Find the letter S!
 animals_find_M|Find the letter M!
+animals_find_B|Find the letter B!
+animals_find_C|Find the letter C!
+animals_find_R|Find the letter R!
+animals_find_D|Find the letter D!
+animals_find_S|Find the letter S!
+animals_find_P|Find the letter P!
 animals_find_W|Find the letter W!
-animals_find_F|Find the letter F!
 animals_find_H|Find the letter H!
+animals_find_F|Find the letter F!
 animals_find_O|Find the letter O!
-# Which animal starts with the letter (first-sound trials; no O: owl doesn't start with the O sound).
-animals_which_E|Which animal starts with E, like Ember?
-animals_which_C|Which animal starts with C?
-animals_which_D|Which animal starts with D?
-animals_which_P|Which animal starts with P?
-animals_which_B|Which animal starts with B?
-animals_which_S|Which animal starts with S?
-animals_which_M|Which animal starts with M?
-animals_which_W|Which animal starts with W?
-animals_which_F|Which animal starts with F?
-animals_which_H|Which animal starts with H?
-# Letter + word: said when an animal pops out.
+# Balloons.
+animals_pop_E|Pop the E balloons! E, like Ember!
+animals_pop_M|Pop the M balloons!
+animals_pop_B|Pop the B balloons!
+animals_pop_C|Pop the C balloons!
+animals_pop_R|Pop the R balloons!
+animals_pop_D|Pop the D balloons!
+animals_pop_S|Pop the S balloons!
+animals_pop_P|Pop the P balloons!
+animals_pop_W|Pop the W balloons!
+animals_pop_H|Pop the H balloons!
+animals_pop_F|Pop the F balloons!
+animals_pop_O|Pop the O balloons!
+# Mittens: same letter, then big and little.
+animals_another_E|Find another E!
+animals_another_M|Find another M!
+animals_another_B|Find another B!
+animals_another_C|Find another C!
+animals_another_R|Find another R!
+animals_another_D|Find another D!
+animals_another_S|Find another S!
+animals_another_P|Find another P!
+animals_another_W|Find another W!
+animals_another_H|Find another H!
+animals_another_F|Find another F!
+animals_another_O|Find another O!
+animals_little_E|Find little E!
+animals_little_M|Find little M!
+animals_little_B|Find little B!
+animals_little_C|Find little C!
+animals_little_R|Find little R!
+animals_little_D|Find little D!
+animals_little_S|Find little S!
+animals_little_P|Find little P!
+animals_little_W|Find little W!
+animals_little_H|Find little H!
+animals_little_F|Find little F!
+animals_little_O|Find little O!
+animals_same_E|E and E! They match!
+animals_same_M|M and M! They match!
+animals_same_B|B and B! They match!
+animals_same_C|C and C! They match!
+animals_same_R|R and R! They match!
+animals_same_D|D and D! They match!
+animals_same_S|S and S! They match!
+animals_same_P|P and P! They match!
+animals_same_W|W and W! They match!
+animals_same_H|H and H! They match!
+animals_same_F|F and F! They match!
+animals_same_O|O and O! They match!
+animals_pair_E|Big E, little E!
+animals_pair_M|Big M, little M!
+animals_pair_B|Big B, little B!
+animals_pair_C|Big C, little C!
+animals_pair_R|Big R, little R!
+animals_pair_D|Big D, little D!
+animals_pair_S|Big S, little S!
+animals_pair_P|Big P, little P!
+animals_pair_W|Big W, little W!
+animals_pair_H|Big H, little H!
+animals_pair_F|Big F, little F!
+animals_pair_O|Big O, little O!
+# Letter + word: an animal pops out of its tree or eats its cookie.
 animals_is_cat|C! C is for cat!
 animals_is_dog|D! D is for dog!
 animals_is_cow|C! C is for cow!
@@ -44,7 +130,8 @@ animals_is_penguin|P! P is for penguin!
 animals_is_sheep|S! S is for sheep!
 animals_is_seal|S! S is for seal!
 animals_is_whale|W! W is for whale!
-# Animal sounds: tapping a friend who is already out.
+animals_is_rabbit|R! R is for rabbit!
+# Tapping a friend who is already out.
 animals_says_cat|The cat says meow!
 animals_says_dog|The dog says woof woof!
 animals_says_cow|The cow says moo!
@@ -60,7 +147,8 @@ animals_says_penguin|The penguin says squawk!
 animals_says_sheep|The sheep says baa!
 animals_says_seal|The seal says arf arf!
 animals_says_whale|The whale sings, hmmm!
-# What does <animal> start with? (picture to letter)
+animals_says_rabbit|The rabbit goes hop hop!
+# Feed: what does <animal> start with? (no owl: owl doesn't start with the O sound)
 animals_starts_cat|What does cat start with?
 animals_starts_dog|What does dog start with?
 animals_starts_cow|What does cow start with?
@@ -75,20 +163,4 @@ animals_starts_penguin|What does penguin start with?
 animals_starts_sheep|What does sheep start with?
 animals_starts_seal|What does seal start with?
 animals_starts_whale|What does whale start with?
-# Rhyme trials.
-animals_rhyme_cat|Which animal rhymes with hat?
-animals_rhyme_pig|Which animal rhymes with wig?
-animals_rhyme_duck|Which animal rhymes with truck?
-animals_rhyme_bear|Which animal rhymes with chair?
-animals_rhyme_mouse|Which animal rhymes with house?
-animals_rhyme_sheep|Which animal rhymes with jeep?
-animals_rhyme_seal|Which animal rhymes with wheel?
-animals_rhyme_whale|Which animal rhymes with tail?
-animals_rhymed_cat|Cat and hat! They rhyme!
-animals_rhymed_pig|Pig and wig! They rhyme!
-animals_rhymed_duck|Duck and truck! They rhyme!
-animals_rhymed_bear|Bear and chair! They rhyme!
-animals_rhymed_mouse|Mouse and house! They rhyme!
-animals_rhymed_sheep|Sheep and jeep! They rhyme!
-animals_rhymed_seal|Seal and wheel! They rhyme!
-animals_rhymed_whale|Whale and tail! They rhyme!
+animals_starts_rabbit|What does rabbit start with?
