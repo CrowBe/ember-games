@@ -91,3 +91,30 @@ snow_this_more|This sled has more!
 snow_this_fewer|This sled has fewer!
 snow_lets_count|Let's count them together.
 snow_yes|Yes!
+# Comparing: fewer gets its own introduction (see docs/design/snow.md).
+snow_fewer_means|Fewer means not as many.
+snow_extras|Look! These penguins are extra.
+# Write the number (tracing).
+snow_trace_go|Your turn! Start at the green dot.
+snow_your_turn|Your turn!
+snow_trace_again|Let's watch again.
+snow_trace_1|Let's write one! Watch the snowflake.
+snow_trace_2|Let's write two! Watch the snowflake.
+snow_trace_3|Let's write three! Watch the snowflake.
+snow_trace_4|Let's write four! Watch the snowflake.
+snow_trace_5|Let's write five! Watch the snowflake.
+snow_trace_6|Let's write six! Watch the snowflake.
+snow_trace_7|Let's write seven! Watch the snowflake.
+snow_trace_8|Let's write eight! Watch the snowflake.
+snow_trace_9|Let's write nine! Watch the snowflake.
+snow_trace_10|Let's write ten! Watch the snowflake.
+snow_trace_11|Let's write eleven! Watch the snowflake.
+snow_trace_12|Let's write twelve! Watch the snowflake.
+snow_trace_13|Let's write thirteen! Watch the snowflake.
+snow_trace_14|Let's write fourteen! Watch the snowflake.
+snow_trace_15|Let's write fifteen! Watch the snowflake.
+snow_trace_16|Let's write sixteen! Watch the snowflake.
+snow_trace_17|Let's write seventeen! Watch the snowflake.
+snow_trace_18|Let's write eighteen! Watch the snowflake.
+snow_trace_19|Let's write nineteen! Watch the snowflake.
+snow_trace_20|Let's write twenty! Watch the snowflake.

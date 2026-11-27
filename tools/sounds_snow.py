@@ -77,6 +77,21 @@ def main():
         parts.append((k * 0.05 + rng.uniform(0, 0.02), b))
     write("jingle", mix(*parts), 0.45)
 
+    # Tracing: a bright two-note chime when a stroke is finished...
+    write("chime", mix((0, bell(1568, 0.5, 6)), (0.07, bell(2093, 0.6, 5)),
+                       (0.07, 0.3 * bell(3136, 0.3, 9))), 0.5)
+
+    # ...and a glittering run up the scale when the whole numeral is written.
+    run = [(k * 0.06, bell(1046.5 * 2 ** (s / 12), 0.5, 6))
+           for k, s in enumerate([0, 4, 7, 12, 16, 19, 24])]
+    glitter = []
+    for k in range(14):
+        f = rng.uniform(3000, 5200)
+        x = t(0.08)
+        glitter.append((0.15 + k * 0.035 + rng.uniform(0, 0.02),
+                        0.25 * np.sin(2 * np.pi * f * x) * np.exp(-x * 40)))
+    write("traced", mix(*run, *glitter), 0.55)
+
 
 if __name__ == "__main__":
     main()
