@@ -9,9 +9,9 @@ include $(THEOS)/makefiles/common.mk
 
 APPLICATION_NAME = EmberGames
 
-EmberGames_FILES = $(wildcard Sources/*.m)
+EmberGames_FILES = $(wildcard Sources/Core/*.m Sources/Games/*.m)
 EmberGames_FRAMEWORKS = UIKit CoreGraphics QuartzCore SpriteKit AVFoundation
-EmberGames_CFLAGS = -fobjc-arc -ISources -Wno-deprecated-declarations
+EmberGames_CFLAGS = -fobjc-arc -ISources/Core -ISources/Games -Wno-deprecated-declarations
 EmberGames_CODESIGN_FLAGS = -Sentitlements.plist
 
 include $(THEOS_MAKE_PATH)/application.mk

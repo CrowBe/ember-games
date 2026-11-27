@@ -1,0 +1,6 @@
+# Ember Play praise lines shared by both games (same wording as tools/voice/common.txt).
+yay|Yay!
+great_job|Great job!
+hooray|Hooray!
+you_did_it|You did it!
+wow|Wow!

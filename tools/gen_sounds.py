@@ -5,14 +5,18 @@
 """Synthesize the app's sound effects as 22.05 kHz mono 16-bit WAV files.
 
 Run: uv run tools/gen_sounds.py   (writes Resources/Sounds/sfx_*.wav)
+     EG_SOUNDS_OUT=play/Resources/Sounds uv run tools/gen_sounds.py tap whoosh ...
+     writes only the named effects, into another app's folder. With no names, writes all of them.
+     Every tools/sounds_*.py honours EG_SOUNDS_OUT too.
 """
+import sys
 import os
 import wave
 
 import numpy as np
 
 SR = 22050
-OUT = os.path.join(os.path.dirname(__file__), "..", "Resources", "Sounds")
+OUT = os.environ.get("EG_SOUNDS_OUT") or os.path.join(os.path.dirname(__file__), "..", "Resources", "Sounds")
 
 
 def t(dur):
@@ -69,7 +73,12 @@ def pad(sig, dur):
     return np.concatenate([sig, np.zeros(int(SR * dur))])
 
 
+ONLY = set(sys.argv[1:])
+
+
 def write(name, sig, gain=0.8):
+    if ONLY and name not in ONLY:
+        return
     peak = np.max(np.abs(sig)) or 1.0
     sig = sig / peak * gain
     data = (sig * 32767).astype("<i2").tobytes()

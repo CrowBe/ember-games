@@ -153,7 +153,7 @@ dot where each stroke starts.
 4. After the last stroke the game says the numeral ("Seven!"). Sparkles run along it, the
    trail shimmers, the snowflake spins, and a voice praises her. Then the snowman grows.
 
-The path-following rule, in `Sources/EGSnowTrace.h`:
+The path-following rule, in `Sources/Games/EGSnowTrace.h`:
 - Each stroke is resampled into points 3 pt apart.
 - Each touch movement is walked in steps of 10 pt.
 - At each step, the follower moves to the path point nearest her finger, but only within
@@ -182,7 +182,7 @@ all ten digits at both scales and both tolerances:
 Run the test:
 
 ```sh
-cc -O2 -ISources tools/test_snow_trace.c -lm -o /tmp/tt && /tmp/tt
+cc -O2 -ISources/Games tools/test_snow_trace.c -lm -o /tmp/tt && /tmp/tt
 ```
 
 **Idle handling.** If she makes no progress for 6 to 9 s (longer at higher levels), the

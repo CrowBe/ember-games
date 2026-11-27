@@ -16,7 +16,7 @@ import wave
 import numpy as np
 
 SR = 22050
-OUT = os.path.join(os.path.dirname(__file__), "..", "Resources", "Sounds")
+OUT = os.environ.get("EG_SOUNDS_OUT") or os.path.join(os.path.dirname(__file__), "..", "Resources", "Sounds")
 rng = np.random.default_rng(7)
 
 

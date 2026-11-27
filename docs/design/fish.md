@@ -35,7 +35,7 @@ yellow stripes. From partway through these rungs, every such trial includes the 
 ## Difficulty: four handicaps (EGSkill)
 
 Each skill is a continuous `EGSkill` level that creeps up after solo answers and drops after
-misses (see `Sources/EGSkill.h`). The scene calls `-trialLevel` once before building each
+misses (see `Sources/Core/EGSkill.h`). The scene calls `-trialLevel` once before building each
 trial and `-record:` once when the trial ends:
 
 - **Solo**: right on the first try, with no reminder.

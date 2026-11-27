@@ -159,7 +159,7 @@ had introduced); after that the old keys are never read. Autoplay never saves.
 
 ## Art, sound, performance
 
-Art lives in `Sources/EGLetterArt.{h,m}`: 16 animals (rabbit added for R), trees, balloons,
+Art lives in `Sources/Games/EGLetterArt.{h,m}`: 16 animals (rabbit added for R), trees, balloons,
 cookies, mittens, ice blocks, the sled, and two backgrounds (meadow, and a snowfield with pines
 and a distant castle, rendered on first use). Every node is built once in `buildScene` and reused;
 activity layers are hidden when not in use. Balloon motion runs from C arrays in `update:` with

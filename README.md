@@ -18,7 +18,7 @@ native Objective-C with UIKit and SpriteKit, built on Linux with Theos and insta
   on its own. Difficulty adapts smoothly per skill through EGSkill (`eg.skill.snow.*`).
   Tracing goes from 1, 7 and 4 up to 8, then 10 to 20. See `docs/design/snow.md`.
   Effects: `uv run tools/sounds_snow.py`. Tracing test:
-  `cc -ISources tools/test_snow_trace.c -lm -o /tmp/tt && /tmp/tt`.
+  `cc -ISources/Games tools/test_snow_trace.c -lm -o /tmp/tt && /tmp/tt`.
 - **Feed the Fish**: a voice asks for a fish and she taps it. The prompts climb a ladder in
   small steps: less-common colours, near colours, light/dark, big/small, stripes and spots,
   then combined descriptions ("Feed the fish, with red stripes!", "Feed the yellow fish, with
@@ -79,7 +79,8 @@ To build and install with the iPad plugged in:
 ./install.sh
 ```
 
-This patches the SDK if needed, builds `packages/com.ember.games_<version>.ipa`, installs it
+(`./install.sh play` and `./install.sh all` are covered under Ember Play.) This patches the SDK
+if needed, builds `packages/com.ember.games_<version>.ipa`, installs it
 with `ideviceinstaller install`, and lists the installed bundle. To build only, run
 `make package`.
 
@@ -159,22 +160,52 @@ VOICE=chatterbox tools/gen_voice.sh                 # slow on CPU; chatterbox:re
 
 ```
 Makefile, control, entitlements.plist   Theos app; IPA packaging, ldid fakesign
-Sources/EGScene.{h,m}       base scene: home button, touch routing, sparkle pool, helpers
-Sources/EGArt.{h,m}         texture cache and shared drawing (snowflake, castle, eyes, ...)
-Sources/EGSound.{h,m}       lazy AVAudioPlayers; sfx_* overlap, vo_* share one channel
-Sources/EGMenuScene.m       home menu; the games list lives here
-Sources/EG*Scene.m          one file per game (Ship Harbor also has EGHarbor{Art,Docks,Parade,Sizes,Seagull}.m)
-Resources/Sounds/           generated WAVs (committed)
+Sources/Core/               engine shared by both apps: AppDelegate, EGScene (home button, touch
+                            routing, sparkle pool, helpers), EGArt (texture cache, shared drawing),
+                            EGSound (lazy AVAudioPlayers; sfx_* overlap, vo_* share one channel), EGSkill,
+                            and EGMenuScene.h (each app supplies its own EGMenuScene.m)
+Sources/Games/              Ember Games: EGMenuScene.m (the games list lives here), one EG*Scene.m
+                            per game (Ship Harbor also has EGHarbor{Art,Docks,Parade,Sizes,Seagull}.m)
+Sources/Play/               Ember Play: EGMenuScene.m, EGDoctor*.{h,m}, EGShop*.{h,m}
+play/                       Ember Play Theos app: Makefile, control, entitlements.plist, Resources/
+Resources/Sounds/           Ember Games generated WAVs (committed)
+play/Resources/Sounds/      Ember Play generated WAVs (committed)
 tools/gen_sounds.py         synthesizes sfx_*.wav       (uv run tools/gen_sounds.py)
-tools/sounds_*.py           per-game sfx_<game>_*.wav  (uv run tools/sounds_snow.py, ...)
+tools/sounds_*.py           per-game sfx_<game>_*.wav  (uv run tools/sounds_snow.py, ...; EG_SOUNDS_OUT=dir redirects)
 tools/gen_voice.sh          offline TTS for vo_*.wav    (./tools/gen_voice.sh; lines in tools/voice/)
-tools/gen_icons.py          app icons and launch image  (uv run tools/gen_icons.py)
+tools/gen_icons.py          app icons and launch image  (uv run tools/gen_icons.py [play])
 ```
+
+## Ember Play
+
+A second app for pretend play: a doctor game and a shop game, for a toddler who loves both.
+It shares the engine in `Sources/Core/` with Ember Games but is its own app (bundle id
+`com.ember.play`, binary `EmberPlay`, warm red-and-yellow icon).
+
+```sh
+./install.sh play        # build and install Ember Play on the iPad
+./install.sh all         # Ember Games and Ember Play
+make -C play package     # build only: play/packages/com.ember.play_<version>.ipa
+```
+
+Its sources are in `Sources/Play/` (the menu is `EGMenuScene.m`, the games are `EGDoctor*` and
+`EGShop*`) and its sounds in `play/Resources/Sounds/`. Debugging works as above with the other
+bundle id, for example `idevicedebug -- run com.ember.play -EGStartScene EGShopScene`.
+
+- Voice lines live in `tools/voice/play/*.txt`. `tools/gen_voice.sh play` regenerates them all
+  into `play/Resources/Sounds` (`tools/gen_voice.sh play/menu` for one group). Groups in
+  `tools/voice/` itself still go to `Resources/Sounds`.
+- Effects use the same scripts with `EG_SOUNDS_OUT=play/Resources/Sounds`. `gen_sounds.py` also
+  takes the names to write: `EG_SOUNDS_OUT=play/Resources/Sounds uv run tools/gen_sounds.py tap whoosh sparkle fanfare`.
+  A game's own effects go in a `tools/sounds_<game>.py` like the others.
+- Icons: `uv run tools/gen_icons.py play`.
 
 ## Adding a game
 
-1. Create `Sources/EGFooScene.h`, declaring `@interface EGFooScene : EGScene <EGGame>`.
-2. In `Sources/EGFooScene.m`, implement:
+(For Ember Play, put the files in `Sources/Play/` and use the Play menu and voice groups above.)
+
+1. Create `Sources/Games/EGFooScene.h`, declaring `@interface EGFooScene : EGScene <EGGame>`.
+2. In `Sources/Games/EGFooScene.m`, implement:
    - `+menuTileOfSize:`, which draws the menu picture with `EGArt` and caches it under a
      unique key.
    - `+menuVoice`, which returns the name of a `vo_<name>.wav` spoken when the tile is tapped.
@@ -184,7 +215,7 @@ tools/gen_icons.py          app icons and launch image  (uv run tools/gen_icons.
      default twinkle. Implement `-touchMoved:at:` and `-touchEnded:at:` for dragging.
    - Optionally `-update:`, using `[self frameDelta:now]`, and `-autoPlayStep` for the soak
      test.
-3. Add `[EGFooScene class]` to `+games` in `Sources/EGMenuScene.m`. The menu lays out 4 tiles
+3. Add `[EGFooScene class]` to `+games` in `Sources/Games/EGMenuScene.m`. The menu lays out 4 tiles
    as a 2x2 grid and 5 or 6 tiles as a 3x2 grid.
 4. For new spoken lines, add `name|Text` to `tools/voice/<game>.txt`, then run `tools/gen_voice.sh <game>`. For new
    effects, edit `tools/gen_sounds.py`.

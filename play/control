@@ -1,0 +1,8 @@
+Package: com.ember.play
+Name: Ember Play
+Version: 0.1.0
+Architecture: iphoneos-arm
+Description: Toddler pretend-play games: doctor and shop.
+Maintainer: Ember's family
+Author: Ember's family
+Section: Games

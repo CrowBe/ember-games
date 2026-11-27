@@ -1,5 +1,5 @@
-// Off-device check of the numeral tracing rule in Sources/EGSnowTrace.h.
-// Run: cc -O2 -ISources tools/test_snow_trace.c -lm -o /tmp/tt && /tmp/tt
+// Off-device check of the numeral tracing rule in Sources/Games/EGSnowTrace.h.
+// Run: cc -O2 -ISources/Games tools/test_snow_trace.c -lm -o /tmp/tt && /tmp/tt
 //
 // Simulates fingers on every digit at the game's scale and tolerance range: careful,
 // wobbly and fast tracing must finish every stroke; a straight shortcut, scribbling and

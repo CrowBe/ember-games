@@ -4,10 +4,12 @@
 # ///
 """Draw the app icon (snowflake over a sea with a little boat) and the launch image.
 
-Run: uv run tools/gen_icons.py   (writes Resources/AppIcon*.png, Resources/LaunchLandscape.png)
+Run: uv run tools/gen_icons.py        (writes Resources/AppIcon*.png, Resources/LaunchLandscape.png)
+     uv run tools/gen_icons.py play   (Ember Play: doctor bag and shop awning, into play/Resources/)
 """
 import math
 import os
+import sys
 
 from PIL import Image, ImageDraw
 
@@ -78,8 +80,63 @@ def launch_image():
     return img
 
 
+def star(d, cx, cy, rr, color):
+    pts = []
+    for k in range(10):
+        a = math.pi / 5 * k - math.pi / 2
+        rad = rr if k % 2 == 0 else rr * 0.45
+        pts.append((cx + rad * math.cos(a), cy + rad * math.sin(a)))
+    d.polygon(pts, fill=color)
+
+
+def awning(d, x0, y0, x1, y1, stripes, c1, c2):
+    """Striped shop awning with a scalloped edge."""
+    w = (x1 - x0) / stripes
+    for i in range(stripes):
+        c = c1 if i % 2 == 0 else c2
+        d.polygon([(x0 + i * w, y0), (x0 + (i + 1) * w, y0), (x0 + (i + 1) * w + 6, y1), (x0 + i * w - 6, y1)], fill=c)
+        d.ellipse([x0 + i * w - 6, y1 - w * 0.4, x0 + (i + 1) * w + 6, y1 + w * 0.4], fill=c)
+
+
+def play_icon_master():
+    s = MASTER
+    img = gradient((s, s), (255, 214, 120), (255, 150, 90))
+    d = ImageDraw.Draw(img)
+    # Shop awning across the top.
+    awning(d, s * 0.06, s * 0.10, s * 0.94, s * 0.26, 8, (232, 52, 60), (255, 250, 240))
+    # Counter.
+    d.rounded_rectangle([s * 0.06, s * 0.80, s * 0.94, s * 0.95], radius=40, fill=(150, 90, 55))
+    # Doctor bag: body, handle, white cross.
+    bx0, by0, bx1, by1 = s * 0.22, s * 0.42, s * 0.78, s * 0.80
+    d.arc([s * 0.36, s * 0.30, s * 0.64, s * 0.56], 180, 360, fill=(90, 50, 35), width=int(s * 0.045))
+    d.rounded_rectangle([bx0, by0, bx1, by1], radius=int(s * 0.08), fill=(215, 45, 55))
+    d.rounded_rectangle([bx0, by0, bx1, by0 + s * 0.07], radius=int(s * 0.04), fill=(180, 30, 42))
+    cx, cy, a, t = s * 0.50, s * 0.62, s * 0.15, s * 0.055
+    d.rectangle([cx - a, cy - t, cx + a, cy + t], fill=(255, 255, 255))
+    d.rectangle([cx - t, cy - a, cx + t, cy + a], fill=(255, 255, 255))
+    for (x, y, r) in ((0.84, 0.46, 0.04), (0.14, 0.50, 0.03), (0.88, 0.66, 0.025)):
+        star(d, x * s, y * s, r * s, (255, 255, 255))
+    return img
+
+
+def play_launch_image():
+    w, h = 1024, 768
+    img = gradient((w, h), (255, 226, 160), (255, 190, 130))
+    d = ImageDraw.Draw(img)
+    awning(d, w * 0.30, h * 0.20, w * 0.70, h * 0.32, 8, (232, 52, 60), (255, 250, 240))
+    cx, cy, a, t = w / 2, h * 0.58, 90, 32
+    d.ellipse([cx - 150, cy - 150, cx + 150, cy + 150], fill=(255, 250, 240))
+    d.rectangle([cx - a, cy - t, cx + a, cy + t], fill=(232, 52, 60))
+    d.rectangle([cx - t, cy - a, cx + t, cy + a], fill=(232, 52, 60))
+    return img
+
+
 def main():
-    master = icon_master()
+    global OUT
+    play = "play" in sys.argv[1:]
+    if play:
+        OUT = os.path.join(os.path.dirname(__file__), "..", "play", "Resources")
+    master = play_icon_master() if play else icon_master()
     sizes = {
         "AppIcon29x29": 29, "AppIcon29x29@2x": 58,
         "AppIcon40x40": 40, "AppIcon40x40@2x": 80,
@@ -88,7 +145,7 @@ def main():
     }
     for name, px in sizes.items():
         master.resize((px, px), Image.LANCZOS).save(os.path.join(OUT, f"{name}.png"), optimize=True)
-    launch_image().save(os.path.join(OUT, "LaunchLandscape.png"), optimize=True)
+    (play_launch_image() if play else launch_image()).save(os.path.join(OUT, "LaunchLandscape.png"), optimize=True)
 
 
 if __name__ == "__main__":

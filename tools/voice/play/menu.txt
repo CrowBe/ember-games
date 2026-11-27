@@ -1,0 +1,3 @@
+# Ember Play menu voice lines: name|text  (file becomes play/Resources/Sounds/vo_<name>.wav)
+menu_doctor|Doctor!
+menu_shop|Shop!
