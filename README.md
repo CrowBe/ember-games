@@ -3,13 +3,22 @@
 Toddler games for a jailbroken 1st-gen iPad mini (iPad2,5, iOS 9.3.5, armv7). The app is
 native Objective-C with UIKit and SpriteKit, built on Linux with Theos and installed over USB.
 
-- **Snowflake Count**: numbers up to 20. Each round has five short tasks: count the
-  snowflakes, catch a given number of snowflakes, say how many penguins (or mittens, or
-  trees) there are, find a numeral, and pick the sled with more penguins. Each solved task
-  builds part of a snowman, and the finished snowman, wearing an ice tiara, dances. Wrong
-  taps get a hint that teaches: the game counts the set together, names the numeral she
-  tapped, or shows each sled's number. Difficulty adapts over six levels and is saved under
-  `eg.snow.*` (see `docs/design/snow.md`). Effects: `uv run tools/sounds_snow.py`.
+- **Snowflake Count**: numbers up to 20. Each round has five short tasks:
+  - count the snowflakes, or catch a given number of them;
+  - write a number: a snowflake glides along each stroke first, then she drags it along
+    the path and the numeral fills with coloured snow;
+  - pick the sled with more penguins, or the one with fewer;
+  - say how many penguins (or mittens, or trees) there are;
+  - find a numeral.
+
+  Each solved task builds part of a snowman, and the finished snowman, wearing an ice
+  tiara, dances. Wrong taps get a hint that teaches: the game counts the set together,
+  names the numeral she tapped, or shows each sled's number and its extra penguins.
+  "Fewer" has its own introduction: it is first modelled on the "more" sleds, then asked
+  on its own. Difficulty adapts smoothly per skill through EGSkill (`eg.skill.snow.*`).
+  Tracing goes from 1, 7 and 4 up to 8, then 10 to 20. See `docs/design/snow.md`.
+  Effects: `uv run tools/sounds_snow.py`. Tracing test:
+  `cc -ISources tools/test_snow_trace.c -lm -o /tmp/tt && /tmp/tt`.
 - **Feed the Fish**: a voice asks for a fish ("Feed the big blue fish!") and she taps it. Nine
   levels go from less-common colours and near colours, through light/dark, big/small, and
   stripes/spots, to "feed two red fish", dragging fish to shells to sort them by colour or size,
