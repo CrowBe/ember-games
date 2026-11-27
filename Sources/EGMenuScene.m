@@ -95,6 +95,13 @@ static const CGSize kTileSize = {420, 270};
 	}
 }
 
+- (void)autoPlayStep {
+	static NSUInteger next = 0;
+	if (!self.userInteractionEnabled) return; // a game is already opening
+	SKSpriteNode *t = _tiles[next++ % _tiles.count];
+	[self simulateTapAt:t.position];
+}
+
 - (BOOL)touchBegan:(UITouch *)touch at:(CGPoint)p {
 	for (SKSpriteNode *t in _tiles) {
 		CGRect hit = CGRectInset(t.frame, -16, -16);

@@ -34,6 +34,10 @@ static inline CGFloat EGDist(CGPoint a, CGPoint b) {
 - (BOOL)touchBegan:(UITouch *)touch at:(CGPoint)p;
 - (void)touchMoved:(UITouch *)touch at:(CGPoint)p;
 - (void)touchEnded:(UITouch *)touch at:(CGPoint)p;      // also called on cancel
+// Dev soak test (launch with `-EGAutoPlay YES`): called every 0.6 s to play one move
+// through the real touch handlers (touch is nil). Default taps a random spot.
+- (void)autoPlayStep;
+- (void)simulateTapAt:(CGPoint)p;
 
 // Feedback helpers.
 - (void)setBackground:(SKTexture *)texture;

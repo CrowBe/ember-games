@@ -327,6 +327,11 @@ static NSString *AnimalVoice(EGAnimal a) {
 	s.animal.texture = [EGAnimalScene animalTexture:s.kind];
 }
 
+- (void)autoPlayStep {
+	EGSpot *s = _spots[arc4random_uniform(kColumns)];
+	[self simulateTapAt:CGPointMake(s.tree.position.x, EGRand(60, 500))];
+}
+
 - (BOOL)touchBegan:(UITouch *)touch at:(CGPoint)p {
 	for (EGSpot *s in _spots) {
 		if (fabs(p.x - s.tree.position.x) > 114 || p.y > 560) continue;

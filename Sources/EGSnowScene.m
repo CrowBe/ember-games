@@ -224,6 +224,12 @@ static const CGPoint kSnowmanBase = {190, 40};
 	}
 }
 
+- (void)autoPlayStep {
+	EGFlake *low = nil;
+	for (EGFlake *f in _flakes) if (!low || f.position.y < low.position.y) low = f;
+	[self simulateTapAt:low && arc4random_uniform(5) ? low.position : CGPointMake(190, 250)];
+}
+
 - (BOOL)touchBegan:(UITouch *)touch at:(CGPoint)p {
 	EGFlake *best = nil;
 	CGFloat bestD = CGFLOAT_MAX;

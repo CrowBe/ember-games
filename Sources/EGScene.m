@@ -1,5 +1,6 @@
 #import "EGScene.h"
 #import "EGMenuScene.h"
+#import <mach/mach.h>
 
 static const int kMaxParticles = 64;
 
@@ -10,6 +11,11 @@ static const int kMaxParticles = 64;
 	BOOL _built;
 	BOOL _leaving;
 	NSTimeInterval _lastUpdate;
+	BOOL _autoPlay;
+	int _autoSteps;
+	// Autoplay frame stats.
+	CFTimeInterval _statLast, _secStart;
+	int _secFrames, _worstSec, _slowFrames;
 }
 
 + (instancetype)scene {
@@ -32,6 +38,55 @@ static const int kMaxParticles = 64;
 		[_home runAction:[SKAction repeatActionForever:[SKAction sequence:@[
 			[SKAction scaleTo:1.06 duration:0.9], [SKAction scaleTo:1.0 duration:0.9] ]]]];
 	}
+	_autoPlay = [[NSUserDefaults standardUserDefaults] boolForKey:@"EGAutoPlay"];
+	if (_autoPlay) {
+		__weak EGScene *ws = self;
+		[self runAction:[SKAction repeatActionForever:[SKAction sequence:@[
+			[SKAction waitForDuration:0.6], [SKAction runBlock:^{ [ws autoPlayTick]; }] ]]]];
+	}
+}
+
+- (void)autoPlayTick {
+	if (_leaving) return;
+	if (_autoSteps % 15 == 0) {
+		struct task_basic_info info;
+		mach_msg_type_number_t n = TASK_BASIC_INFO_COUNT;
+		if (task_info(mach_task_self(), TASK_BASIC_INFO, (task_info_t)&info, &n) == KERN_SUCCESS)
+			NSLog(@"EGAutoPlay %@ resident %.1f MB, worst second %d fps, %d frames over 20 ms",
+				NSStringFromClass([self class]), info.resident_size / 1048576.0, _worstSec, _slowFrames);
+		_worstSec = 0;
+		_slowFrames = 0;
+	}
+	if (_home && ++_autoSteps > 45) {
+		[self goHome];
+		return;
+	}
+	[self autoPlayStep];
+}
+
+- (void)didFinishUpdate {
+	if (!_autoPlay) return;
+	CFTimeInterval now = CACurrentMediaTime();
+	if (_statLast > 0 && now - _statLast > 0.020) _slowFrames++;
+	_statLast = now;
+	if (now - _secStart >= 1.0) {
+		if (_secStart > 0 && (_worstSec == 0 || _secFrames < _worstSec)) _worstSec = _secFrames;
+		_secStart = now;
+		_secFrames = 0;
+	}
+	_secFrames++;
+}
+
+- (void)autoPlayStep {
+	[self simulateTapAt:CGPointMake(EGRand(150, self.size.width - 50), EGRand(50, self.size.height - 50))];
+}
+
+- (void)simulateTapAt:(CGPoint)p {
+	if (![self touchBegan:nil at:p]) {
+		[self burstAt:p color:[self randomBrightColor] count:5];
+		[EGSound play:@"tap" volume:0.6];
+	}
+	[self touchEnded:nil at:p];
 }
 
 - (void)willMoveFromView:(SKView *)view {

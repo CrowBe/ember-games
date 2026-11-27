@@ -254,6 +254,20 @@ static void DrawShape(EGShape shape, CGPoint c, CGFloat r, UIColor *color) {
 
 #pragma mark - Touch
 
+- (void)autoPlayStep {
+	EGBoat *b = nil;
+	for (EGBoat *o in _boats) if (!o.docked && ![o actionForKey:@"move"]) { b = o; break; }
+	if (!b || _roundOver) {
+		[super autoPlayStep];
+		return;
+	}
+	SKSpriteNode *dock = arc4random_uniform(3) ? [self dockForCombo:b.combo] : _docks[arc4random_uniform((uint32_t)_docks.count)];
+	[self touchBegan:nil at:b.position];
+	[self touchMoved:nil at:CGPointMake((b.position.x + dock.position.x) / 2, 300)];
+	[self touchMoved:nil at:[self berthOf:dock]];
+	[self touchEnded:nil at:[self berthOf:dock]];
+}
+
 - (BOOL)touchBegan:(UITouch *)touch at:(CGPoint)p {
 	EGBoat *best = nil;
 	CGFloat bestD = CGFLOAT_MAX;

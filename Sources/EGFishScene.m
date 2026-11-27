@@ -231,6 +231,14 @@ static UIColor *FishColor(int i) { return EGRGB(kColors[i].r, kColors[i].g, kCol
 	}
 }
 
+- (void)autoPlayStep {
+	uint32_t r = arc4random_uniform(10);
+	EGFish *f = _fish[r < 6 && _target >= 0 ? _target : arc4random_uniform(kFishCount)];
+	if (r == 9) [self simulateTapAt:_prompt.position];
+	else if (r == 8) [super autoPlayStep];
+	else [self simulateTapAt:f.position];
+}
+
 - (BOOL)touchBegan:(UITouch *)touch at:(CGPoint)p {
 	if (EGDist(p, _prompt.position) < 100) {
 		[self bounce:_prompt];

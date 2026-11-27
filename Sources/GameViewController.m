@@ -10,7 +10,7 @@
 	SKView *v = [[SKView alloc] initWithFrame:[UIScreen mainScreen].bounds];
 	v.multipleTouchEnabled = YES;
 	v.ignoresSiblingOrder = NO;
-	// `defaults write com.ember.games EGShowFPS -bool YES` to show performance stats.
+	// Launch with `-EGShowFPS YES` (or set the default) to show performance stats.
 	BOOL stats = [[NSUserDefaults standardUserDefaults] boolForKey:@"EGShowFPS"];
 	v.showsFPS = stats;
 	v.showsNodeCount = stats;
@@ -22,7 +22,10 @@
 	[super viewWillLayoutSubviews];
 	if (_presented) return;
 	_presented = YES;
-	[(SKView *)self.view presentScene:[EGMenuScene scene]];
+	// Dev hook: `idevicedebug run com.ember.games -EGStartScene EGFishScene` opens a game directly.
+	Class start = NSClassFromString([[NSUserDefaults standardUserDefaults] stringForKey:@"EGStartScene"]);
+	if (![start isSubclassOfClass:[EGScene class]]) start = [EGMenuScene class];
+	[(SKView *)self.view presentScene:[start scene]];
 }
 
 - (BOOL)prefersStatusBarHidden { return YES; }
