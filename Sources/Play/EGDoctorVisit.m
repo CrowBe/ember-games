@@ -5,6 +5,8 @@
 // the sticker and the hop out. Also the skills (what each step records), the hint ladder and the
 // "Watch me!" rule.
 
+static int gAutoRound;   // autoplay walks every ailment and level in turn, across visits to the game
+
 @implementation EGDoctorScene (Visit)
 
 #pragma mark - Hints: tools, targets, the hand
@@ -231,12 +233,12 @@
 	[self hideRings];
 	[self hush];
 	_visitNo++;
-	int n = _autoRound;
+	int n = gAutoRound;
 	int ailment = _autoPlay ? n % DrAilmentCount : DrChooseAilment(_seenMask, _lastAilment, _prevAilment, DrRnd);
 	int animal = DrChooseAnimal(_lastAnimal, DrRnd);
 	double bl = _skBody.level, cl = _skCount.level, rl = _skReason.level;
 	if (_autoPlay) {
-		_autoRound++;
+		gAutoRound++;
 		bl = 1 + fmod(n * 0.9, 4.2);
 		cl = 1 + fmod(n * 1.7, 9);
 		rl = 1 + fmod(n * 0.8, 4);

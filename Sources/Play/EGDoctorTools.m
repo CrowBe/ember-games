@@ -680,7 +680,7 @@ static const CGPoint kBottleDock = { 745, 410 };
 				} else {
 					_wrongTargets++;
 					_aimHinted = YES;
-									NSTimeInterval dur = [self speak:@[ @"doctor_nothing_here" ] after:0.2];
+					NSTimeInterval dur = [self speak:@[ @"doctor_nothing_here" ] after:0.2];
 					_idle = -dur;
 					if (_wrongTargets >= 2) [self ringPart:DrEar side:_visit.side];
 				}
@@ -694,7 +694,7 @@ static const CGPoint kBottleDock = { 745, 410 };
 			} else {
 				_wrongTargets++;
 				_aimHinted = YES;
-							NSString *thats = DrClipS("thats", DrPartTable()[part].name);
+				NSString *thats = DrClipS("thats", DrPartTable()[part].name);
 				NSTimeInterval dur = [self speak:@[ thats, DrClipS("find", _visit.limb < 2 ? "arm" : "leg") ] after:0.2];
 				_idle = -dur;
 				[self ringPoint:DrBreakPoint(_visit.limb) radius:50];
@@ -706,7 +706,7 @@ static const CGPoint kBottleDock = { 745, 410 };
 			// Cream dropped where there is no spot: the first time is fine, then say what to do.
 			if (!_dabbedThisDrag && ++_emptyDrops >= 2 && !_countHinted) {
 				_countHinted = YES;
-							NSTimeInterval dur = [self speak:@[ @"doctor_dab_spots" ] after:0.2];
+				NSTimeInterval dur = [self speak:@[ @"doctor_dab_spots" ] after:0.2];
 				_idle = -dur;
 			}
 			break;
@@ -722,7 +722,6 @@ static const CGPoint kBottleDock = { 745, 410 };
 		if (st->parts[k] < 0 || st->parts[k] == part) { hitIdx = k; break; }
 	}
 	if (hitIdx < 0) {
-		if (st->parts[0] >= 0 && part == st->parts[0] && st->nparts == 1) return;
 		[self wrongTargetTouched:part];
 		return;
 	}

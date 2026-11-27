@@ -50,7 +50,6 @@ static const NSTimeInterval kDrTeachAgain = 6 * 86400;
 @interface EGDoctorScene () {
 	@package
 	BOOL _autoPlay;
-	int _autoRound;
 	EGSkill *_skBody, *_skCount, *_skReason;
 
 	// The room.
