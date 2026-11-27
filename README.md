@@ -142,17 +142,13 @@ VOICE=chatterbox tools/gen_voice.sh                 # slow on CPU; chatterbox:re
 Makefile, control, entitlements.plist   Theos app; IPA packaging, ldid fakesign
 Sources/EGScene.{h,m}       base scene: home button, touch routing, sparkle pool, helpers
 Sources/EGArt.{h,m}         texture cache and shared drawing (snowflake, castle, eyes, ...)
-Sources/EGSound.{h,m}       preloaded AVAudioPlayers; sfx_* overlap, vo_* share one channel
+Sources/EGSound.{h,m}       lazy AVAudioPlayers; sfx_* overlap, vo_* share one channel
 Sources/EGMenuScene.m       home menu; the games list lives here
 Sources/EG*Scene.m          one file per game
 Resources/Sounds/           generated WAVs (committed)
 tools/gen_sounds.py         synthesizes sfx_*.wav       (uv run tools/gen_sounds.py)
-<<<<<<< HEAD
+tools/sounds_*.py           per-game sfx_<game>_*.wav  (uv run tools/sounds_snow.py, ...)
 tools/gen_voice.sh          offline TTS for vo_*.wav    (./tools/gen_voice.sh; lines in tools/voice/)
-=======
-tools/sounds_animals.py     sfx_animals_*.wav (calls)   (uv run tools/sounds_animals.py)
-tools/gen_voice.sh          Piper TTS for vo_*.wav      (./tools/gen_voice.sh)
->>>>>>> worktree-agent-ad3338e84568479c5
 tools/gen_icons.py          app icons and launch image  (uv run tools/gen_icons.py)
 ```
 
