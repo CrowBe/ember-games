@@ -1,10 +1,12 @@
 # fish voice lines: name|text  (name = what code passes to [EGSound say:]; file becomes vo_<name>.wav)
+# Prompts are composed from up to two clips played back to back (EGFishScene -sayClips:):
+# a non-final noun phrase ending in a comma (fish_np_*), then a final phrase (fish_pp_*, fish_then_*).
 yum|Yum yum!
 thank_you|Thank you!
 fish_hello|Hello! The fish are hungry!
 fish_round_done|All the fish are full! Look, treasure!
 fish_new_game|Ooh! Something new!
-# Find one colour (levels 1-3), and the postnominal label used after every tap.
+# One colour (whole prompt), and the postnominal label used after every tap.
 fish_red|Feed the red fish!
 fish_orange|Feed the orange fish!
 fish_yellow|Feed the yellow fish!
@@ -39,7 +41,7 @@ fish_is_light_green|That fish is light green!
 fish_is_dark_green|That fish is dark green!
 fish_is_light_purple|That fish is light purple!
 fish_is_dark_purple|That fish is dark purple!
-# Big and small (level 4).
+# Big and small (whole prompt).
 fish_big_red|Feed the big red fish!
 fish_big_orange|Feed the big orange fish!
 fish_big_yellow|Feed the big yellow fish!
@@ -54,42 +56,117 @@ fish_small_blue|Feed the small blue fish!
 fish_small_pink|Feed the small pink fish!
 fish_this_big|That fish is big!
 fish_this_small|That fish is small!
-# Stripes and spots (level 5).
+# Stripes and spots alone (whole prompt), and pattern feedback.
 fish_striped|Feed the stripy fish!
 fish_spotty|Feed the spotty fish!
-fish_striped_red|Feed the stripy red fish!
-fish_striped_orange|Feed the stripy orange fish!
-fish_striped_yellow|Feed the stripy yellow fish!
-fish_striped_green|Feed the stripy green fish!
-fish_striped_blue|Feed the stripy blue fish!
-fish_striped_pink|Feed the stripy pink fish!
-fish_spotty_red|Feed the spotty red fish!
-fish_spotty_orange|Feed the spotty orange fish!
-fish_spotty_yellow|Feed the spotty yellow fish!
-fish_spotty_green|Feed the spotty green fish!
-fish_spotty_blue|Feed the spotty blue fish!
-fish_spotty_pink|Feed the spotty pink fish!
 fish_this_stripes|That fish has stripes!
 fish_this_spots|That fish has spots!
 fish_no_stripes|No stripes on that one!
 fish_no_spots|No spots on that one!
-# Count by colour (level 6); the counting itself uses the snow game's one/two/three.
+fish_has_red_stripes|That fish has red stripes!
+fish_has_red_spots|That fish has red spots!
+fish_has_yellow_stripes|That fish has yellow stripes!
+fish_has_yellow_spots|That fish has yellow spots!
+fish_has_green_stripes|That fish has green stripes!
+fish_has_green_spots|That fish has green spots!
+fish_has_blue_stripes|That fish has blue stripes!
+fish_has_blue_spots|That fish has blue spots!
+fish_has_pink_stripes|That fish has pink stripes!
+fish_has_pink_spots|That fish has pink spots!
+fish_has_white_stripes|That fish has white stripes!
+fish_has_white_spots|That fish has white spots!
+fish_has_black_stripes|That fish has black stripes!
+fish_has_black_spots|That fish has black spots!
+fish_it_stripes|It has stripes!
+fish_it_spots|It has spots!
+# First half of a composed prompt (rising, ends in a comma).
+fish_np_none|Feed the fish,
+fish_np_red|Feed the red fish,
+fish_np_orange|Feed the orange fish,
+fish_np_yellow|Feed the yellow fish,
+fish_np_green|Feed the green fish,
+fish_np_blue|Feed the blue fish,
+fish_np_pink|Feed the pink fish,
+fish_np_big_red|Feed the big red fish,
+fish_np_big_orange|Feed the big orange fish,
+fish_np_big_yellow|Feed the big yellow fish,
+fish_np_big_green|Feed the big green fish,
+fish_np_big_blue|Feed the big blue fish,
+fish_np_big_pink|Feed the big pink fish,
+fish_np_small_red|Feed the small red fish,
+fish_np_small_orange|Feed the small orange fish,
+fish_np_small_yellow|Feed the small yellow fish,
+fish_np_small_green|Feed the small green fish,
+fish_np_small_blue|Feed the small blue fish,
+fish_np_small_pink|Feed the small pink fish,
+fish_np_big|Feed the big fish,
+fish_np_small|Feed the small fish,
+fish_np_striped|Feed the stripy fish,
+fish_np_spotty|Feed the spotty fish,
+# Second half: the pattern, or the second step of a two-step instruction.
+fish_pp_stripes|with stripes!
+fish_pp_spots|with spots!
+fish_pp_red_stripes|with red stripes!
+fish_pp_red_spots|with red spots!
+fish_pp_yellow_stripes|with yellow stripes!
+fish_pp_yellow_spots|with yellow spots!
+fish_pp_green_stripes|with green stripes!
+fish_pp_green_spots|with green spots!
+fish_pp_blue_stripes|with blue stripes!
+fish_pp_blue_spots|with blue spots!
+fish_pp_pink_stripes|with pink stripes!
+fish_pp_pink_spots|with pink spots!
+fish_pp_white_stripes|with white stripes!
+fish_pp_white_spots|with white spots!
+fish_pp_black_stripes|with black stripes!
+fish_pp_black_spots|with black spots!
+fish_then_red|then the red fish!
+fish_then_orange|then the orange fish!
+fish_then_yellow|then the yellow fish!
+fish_then_green|then the green fish!
+fish_then_blue|then the blue fish!
+fish_then_pink|then the pink fish!
+fish_then_big|then the big fish!
+fish_then_small|then the small fish!
+fish_then_striped|then the stripy fish!
+fish_then_spotty|then the spotty fish!
+# Counting; the counting itself uses the snow game's one/two/three/four.
 fish_two_red|Feed two red fish!
 fish_two_orange|Feed two orange fish!
 fish_two_yellow|Feed two yellow fish!
 fish_two_green|Feed two green fish!
 fish_two_blue|Feed two blue fish!
 fish_two_pink|Feed two pink fish!
+fish_two_big|Feed two big fish!
+fish_two_small|Feed two small fish!
+fish_two_striped|Feed two stripy fish!
+fish_two_spotty|Feed two spotty fish!
 fish_three_red|Feed three red fish!
 fish_three_orange|Feed three orange fish!
 fish_three_yellow|Feed three yellow fish!
 fish_three_green|Feed three green fish!
 fish_three_blue|Feed three blue fish!
 fish_three_pink|Feed three pink fish!
+fish_three_big|Feed three big fish!
+fish_three_small|Feed three small fish!
+fish_three_striped|Feed three stripy fish!
+fish_three_spotty|Feed three spotty fish!
+fish_four_red|Feed four red fish!
+fish_four_orange|Feed four orange fish!
+fish_four_yellow|Feed four yellow fish!
+fish_four_green|Feed four green fish!
+fish_four_blue|Feed four blue fish!
+fish_four_pink|Feed four pink fish!
+fish_four_big|Feed four big fish!
+fish_four_small|Feed four small fish!
+fish_four_striped|Feed four stripy fish!
+fish_four_spotty|Feed four spotty fish!
 fish_full|That fish is full!
-# Sorting (levels 7-8).
+# Sorting: one rule per round.
 fish_sort_colour|Help the fish go home! Each fish goes to the shell that is the same colour.
 fish_sort_size|Big fish go to the big shell. Small fish go to the small shell!
+fish_sort_pattern|Stripy fish go to the stripy shell. Spotty fish go to the spotty shell!
+fish_sort_same|Help the fish go home! Each fish goes to the shell that looks just the same.
 fish_drag_hint|Hold a fish and slide it home!
 fish_all_home|Everyone is home!
 # Mixing (level 9): the question, a pause, then the reveal.

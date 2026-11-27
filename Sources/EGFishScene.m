@@ -1,12 +1,15 @@
 #import "EGFishScene.h"
+#import "EGSkill.h"
 
-// Feed the Fish: colours, attribute words, counting within a colour, sorting, and mixing.
-// A voice asks for a fish ("Feed the big blue fish!"); the child taps it. Nine levels adapt at
-// round ends and are saved under eg.fish.level. Wrong taps are never punished: the fish still
-// munches, the voice names what she picked ("That fish is pink!"), and hints escalate from a
-// repeat to a picture in the bubble to a glow on the right fish. See docs/design/fish.md.
+// Feed the Fish: colours, attribute words, combined descriptions, counting, sorting, and mixing.
+// A voice asks for a fish ("Feed the yellow fish, with red stripes!"); the child taps it.
+// Difficulty is four EGSkill handicaps (fish.find, fish.count, fish.sort, fish.mix): each trial
+// is built from a continuous level, so the number of attributes, fish, near-miss distractors,
+// and the hint delay all creep up in small steps. Wrong taps are never punished: the fish still
+// munches, the voice names what she picked ("That fish has blue stripes!"), and hints escalate
+// from a repeat and a picture in the bubble to a glow on the right fish. See docs/design/fish.md.
 
-#pragma mark - Model
+// BEGIN MODEL (plain C: tools/test_fish.sh compiles this part on Linux)
 
 typedef NS_ENUM(int, EGFishSize) { EGSizeNormal, EGSizeBig, EGSizeSmall };
 typedef NS_ENUM(int, EGPattern) { EGPlain, EGStripes, EGSpots };
@@ -26,11 +29,15 @@ static const EGFishColor kColors[kColorCount] = {
 	{"light_blue", 150, 215, 255}, {"dark_blue", 22, 40, 140}, {"light_green", 165, 235, 130},
 	{"dark_green", 20, 100, 45}, {"light_purple", 205, 165, 250}, {"dark_purple", 85, 30, 130} };
 
-// Colours she is least sure of; level 1 asks for these two times in three.
+// Colours she is least sure of; the first rung asks for these two times in three.
 static const int kUncommon[] = { cOrange, cPink, cBrown, cGrey, cBlack, cWhite };
-// Colours with size, pattern, and count voice lines.
-static const int kCombo[] = { cRed, cOrange, cYellow, cGreen, cBlue, cPink };
-// Neighbouring colours a child is most likely to confuse (level 2 distractors).
+// Body colours that have size, pattern, two-step, and count voice lines.
+static const int kBody[] = { cRed, cOrange, cYellow, cGreen, cBlue, cPink };
+static const int kBodyCount = sizeof kBody / sizeof kBody[0];
+// Colours stripes and spots come in ("the fish with red stripes").
+static const int kPatternColors[] = { cRed, cYellow, cGreen, cBlue, cPink, cWhite, cBlack };
+static const int kPatternColorCount = sizeof kPatternColors / sizeof kPatternColors[0];
+// Neighbouring colours a child is most likely to confuse (near-miss distractors).
 static const int kNear[kBasicCount][3] = {
 	{cOrange, cPink, cPurple}, {cRed, cYellow, cBrown}, {cOrange, cWhite, cGreen}, {cYellow, cBlue, cBrown},
 	{cPurple, cGreen, cGrey}, {cPink, cBlue, cRed}, {cRed, cPurple, cWhite}, {cOrange, cBlack, cRed},
@@ -38,210 +45,655 @@ static const int kNear[kBasicCount][3] = {
 // Light, dark, and the plain hue (never shown next to its shades: "blue" would be ambiguous).
 static const int kShades[3][3] = { {cLightBlue, cDarkBlue, cBlue}, {cLightGreen, cDarkGreen, cGreen},
 	{cLightPurple, cDarkPurple, cPurple} };
+// Bodies for "same shell" sorting; their patterns are white.
+static const int kSortMatchColors[] = { cRed, cOrange, cGreen, cBlue, cPurple };
 
 typedef struct { int a, b, result; } EGMix;
 static const EGMix kMixes[] = { {cBlue, cYellow, cGreen}, {cRed, cYellow, cOrange}, {cRed, cBlue, cPurple},
 	{cRed, cWhite, cPink}, {cBlack, cWhite, cGrey}, {cBlue, cWhite, cLightBlue} };
 static const int kMixCount = sizeof kMixes / sizeof kMixes[0];
 
-enum { kLevelColours = 1, kLevelClose, kLevelShades, kLevelSize, kLevelPattern, kLevelCount,
-	kLevelSortColour, kLevelSortSize, kLevelMix, kLevelMax = kLevelMix };
-static NSString *const kLevelKey = @"eg.fish.level";
-static const int kMaxFish = 7;
-static const int kMaxRound = 6;
+// The find ladder: what a prompt names, from one colour word up to four attributes.
+enum {
+	kRungColour = 1,        // "Feed the orange fish!"           far colours
+	kRungNear,              // "Feed the red fish!"              near colours, patterns as noise
+	kRungShade,             // "Feed the light blue fish!"       the other shade is on screen
+	kRungSize,              // "Feed the big blue fish!"
+	kRungPattern,           // "Feed the spotty fish!"
+	kRungColourPattern,     // "Feed the blue fish, with stripes!"
+	kRungPatternColour,     // "Feed the fish, with red stripes!"   a red fish is the lure
+	kRungTwoColour,         // "Feed the yellow fish, with red stripes!"   and the swapped fish
+	kRungSizeColourPattern, // "Feed the small blue fish, with spots!"
+	kRungTwoStep,           // "Feed the big fish, then the spotty fish!"
+	kRungAll,               // "Feed the big yellow fish, with red stripes!"
+	kRungMax = kRungAll
+};
+// Sorting rules, one per round.
+enum { kSortColour2 = 1, kSortColour3, kSortSize, kSortPattern, kSortMatch, kSortMax = kSortMatch };
 
-// A fish's look. In a wanted look, -1 means "any".
-typedef struct { int color, size, pattern; } EGLook;
-static EGLook Look(int c, int s, int p) { return (EGLook){ c, s, p }; }
+static const int kMaxFish = 7;
+static const int kMaxClips = 2;
+
+// A fish's look. pcolor is the stripe/spot colour (-1 when plain). In a wanted look, -1 = any.
+typedef struct { int color, size, pattern, pcolor; } EGLook;
+static EGLook Look(int c, int s, int p, int q) { return (EGLook){ c, s, p, p == EGPlain ? -1 : q }; }
+static const EGLook kAny = { -1, -1, -1, -1 };
 static BOOL Matches(EGLook l, EGLook want) {
 	return (want.color < 0 || l.color == want.color) && (want.size < 0 || l.size == want.size)
-		&& (want.pattern < 0 || l.pattern == want.pattern);
+		&& (want.pattern < 0 || l.pattern == want.pattern) && (want.pcolor < 0 || l.pcolor == want.pcolor);
 }
+
+typedef char EGClip[32];
 
 typedef struct {
 	EGTaskKind kind;
-	int level;
-	BOOL review;          // an easier task mixed in for spaced review; not scored
-	EGLook want;          // find/count/mix: the fish to feed
-	int need;             // how many to feed
+	int rung;               // find: the ladder rung; sort: the rule
+	CGFloat sim;            // 0..1: how far into its rung (more fish, closer distractors)
+	int nSteps;             // find: 1, or 2 for "X, then Y"
+	EGLook want[2];         // find/count/mix: the fish to feed (per step)
+	int need;               // count: how many to feed
 	int nFish;
 	EGLook fish[kMaxFish];
-	int nHomes;           // sort: each home takes the fish matching its look
+	int nHomes;             // sort: each home takes the fish matching its look
 	EGLook homes[3];
-	int mix;              // index into kMixes, or -1
-	char prompt[40];      // voice line
+	int mix;                // index into kMixes, or -1
+	CGFloat hintDelay;      // seconds of quiet before the first hint
+	CGFloat revealDelay;    // mix: seconds before the octopus shows the answer
+	int nClips;             // the prompt, played back to back (two-step: one clip per step)
+	EGClip clips[kMaxClips];
 } EGTask;
 
-static int RandInt(int n) { return (int)arc4random_uniform((uint32_t)n); }
+static int RandInt(int n) { return n <= 1 ? 0 : (int)arc4random_uniform((uint32_t)n); }
+static CGFloat Rand01(void) { return arc4random_uniform(1000000) / 1000000.0; }
+static CGFloat Clamp01(CGFloat x) { return x < 0 ? 0 : x > 1 ? 1 : x; }
+static int ClampInt(int x, int lo, int hi) { return x < lo ? lo : x > hi ? hi : x; }
+static int RoundInt(CGFloat x) { return (int)floor(x + 0.5); }
+static int OtherSize(int s) { return s == EGSizeBig ? EGSizeSmall : EGSizeBig; }
+static int RandomSize(void) { return RandInt(2) ? EGSizeBig : EGSizeSmall; }
+static int RandomPattern(void) { return RandInt(2) ? EGStripes : EGSpots; }
+static const char *SizeName(int s) { return s == EGSizeBig ? "big" : "small"; }
+static const char *PatternAdj(int p) { return p == EGStripes ? "striped" : "spotty"; }
+static const char *PatternNoun(int p) { return p == EGStripes ? "stripes" : "spots"; }
 
-// A basic colour not yet in *used; marks it used.
-static int FreshColor(unsigned *used) {
-	int c;
-	do { c = RandInt(kBasicCount); } while (*used & (1u << c));
-	*used |= 1u << c;
-	return c;
+// Stripes and spots must stand out from the body: CIE Lab distance of at least 65
+// (rules out pink on red, orange on yellow, white on pink, blue on purple, ...).
+static void ToLab(int c, double lab[3]) {
+	double rgb[3] = { kColors[c].r / 255.0, kColors[c].g / 255.0, kColors[c].b / 255.0 };
+	for (int i = 0; i < 3; i++) rgb[i] = rgb[i] <= 0.04045 ? rgb[i] / 12.92 : pow((rgb[i] + 0.055) / 1.055, 2.4);
+	double xyz[3] = { (0.4124 * rgb[0] + 0.3576 * rgb[1] + 0.1805 * rgb[2]) / 0.9505,
+		0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2],
+		(0.0193 * rgb[0] + 0.1192 * rgb[1] + 0.9505 * rgb[2]) / 1.089 };
+	for (int i = 0; i < 3; i++) xyz[i] = xyz[i] > 0.008856 ? cbrt(xyz[i]) : 7.787 * xyz[i] + 16.0 / 116;
+	lab[0] = 116 * xyz[1] - 16;
+	lab[1] = 500 * (xyz[0] - xyz[1]);
+	lab[2] = 200 * (xyz[1] - xyz[2]);
 }
 
-static int OtherSize(int s) { return s == EGSizeBig ? EGSizeSmall : EGSizeBig; }
+static BOOL Contrasts(int body, int q) {
+	if (body == q) return NO;
+	double a[3], b[3];
+	ToLab(body, a);
+	ToLab(q, b);
+	return sqrt((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) + (a[2] - b[2]) * (a[2] - b[2])) >= 65;
+}
 
-static EGTask MakeTask(int level, int step) {
+// A pattern colour that reads on this body, other than `avoid` (-1 for none); -1 if none fits.
+static int PatternColorFor(int body, int avoid) {
+	int ok[kPatternColorCount], n = 0;
+	for (int i = 0; i < kPatternColorCount; i++)
+		if (kPatternColors[i] != avoid && Contrasts(body, kPatternColors[i])) ok[n++] = kPatternColors[i];
+	return n ? ok[RandInt(n)] : -1;
+}
+
+static int RandomBasic(void) { return RandInt(kBasicCount); }
+
+// Gives the look a random pattern (or none), `odds` percent of the time.
+static void Dress(EGLook *l, int odds) {
+	l->pattern = EGPlain;
+	l->pcolor = -1;
+	if (RandInt(100) >= odds) return;
+	int q = PatternColorFor(l->color, -1);
+	if (q < 0) return;
+	l->pattern = RandomPattern();
+	l->pcolor = q;
+}
+
+static void AddClip(EGTask *t, const char *fmt, const char *a, const char *b) {
+	if (t->nClips >= kMaxClips) return;
+	snprintf(t->clips[t->nClips++], sizeof(EGClip), fmt, a, b);
+}
+
+static void AddFish(EGTask *t, EGLook l) {
+	if (t->nFish < kMaxFish) t->fish[t->nFish++] = l;
+}
+
+static void Shuffle(EGTask *t) {
+	for (int i = t->nFish - 1; i > 0; i--) {
+		int j = RandInt(i + 1);
+		EGLook tmp = t->fish[i];
+		t->fish[i] = t->fish[j];
+		t->fish[j] = tmp;
+	}
+}
+
+static EGTask NewTask(EGTaskKind kind) {
 	EGTask t;
 	memset(&t, 0, sizeof t);
-	t.kind = EGTaskFind;
-	t.level = level;
+	t.kind = kind;
+	t.nSteps = 1;
 	t.need = 1;
 	t.mix = -1;
-	t.want = Look(-1, -1, -1);
-	unsigned used = 0;
-	switch (level) {
-	case kLevelColours: {
-		int c = RandInt(3) ? kUncommon[RandInt(6)] : RandInt(kBasicCount);
-		t.want.color = c;
-		used = 1u << c;
-		for (int i = 0; i < 3; i++) used |= 1u << kNear[c][i]; // keep it easy: no look-alikes
-		t.fish[t.nFish++] = Look(c, EGSizeNormal, EGPlain);
-		while (t.nFish < 4) t.fish[t.nFish++] = Look(FreshColor(&used), EGSizeNormal, EGPlain);
-		snprintf(t.prompt, sizeof t.prompt, "fish_%s", kColors[c].name);
-		break;
-	}
-	case kLevelClose: {
-		int c = RandInt(kBasicCount);
-		t.want.color = c;
-		used = 1u << c;
-		t.fish[t.nFish++] = Look(c, EGSizeNormal, RandInt(3));
-		int skip = RandInt(3);
-		for (int i = 0; i < 3; i++) {
-			if (i == skip) continue;
-			used |= 1u << kNear[c][i];
-			t.fish[t.nFish++] = Look(kNear[c][i], EGSizeNormal, RandInt(3));
-		}
-		while (t.nFish < 5) t.fish[t.nFish++] = Look(FreshColor(&used), EGSizeNormal, RandInt(3));
-		snprintf(t.prompt, sizeof t.prompt, "fish_%s", kColors[c].name);
-		break;
-	}
-	case kLevelShades: {
-		const int *fam = kShades[RandInt(3)];
-		int pick = RandInt(2), c = fam[pick];
-		t.want.color = c;
-		used = 1u << fam[2]; // the plain hue stays out
-		t.fish[t.nFish++] = Look(c, EGSizeNormal, EGPlain);
-		t.fish[t.nFish++] = Look(fam[1 - pick], EGSizeNormal, EGPlain);
-		while (t.nFish < 5) t.fish[t.nFish++] = Look(FreshColor(&used), EGSizeNormal, EGPlain);
-		snprintf(t.prompt, sizeof t.prompt, "fish_%s", kColors[c].name);
-		break;
-	}
-	case kLevelSize: {
-		int c = kCombo[RandInt(6)], s = RandInt(2) ? EGSizeBig : EGSizeSmall;
-		t.want = Look(c, s, -1);
-		used = 1u << c;
-		int d = FreshColor(&used);
-		t.fish[t.nFish++] = Look(c, s, EGPlain);
-		t.fish[t.nFish++] = Look(c, OtherSize(s), EGPlain); // same colour, other size
-		t.fish[t.nFish++] = Look(d, s, EGPlain);            // same size, other colour
-		t.fish[t.nFish++] = Look(d, OtherSize(s), EGPlain);
-		t.fish[t.nFish++] = Look(FreshColor(&used), RandInt(2) ? EGSizeBig : EGSizeSmall, EGPlain);
-		snprintf(t.prompt, sizeof t.prompt, "fish_%s_%s", s == EGSizeBig ? "big" : "small", kColors[c].name);
-		break;
-	}
-	case kLevelPattern: {
-		int p = RandInt(2) ? EGStripes : EGSpots, other = p == EGStripes ? EGSpots : EGStripes;
-		const char *pname = p == EGStripes ? "striped" : "spotty";
-		if (RandInt(2)) { // pattern alone
-			t.want = Look(-1, -1, p);
-			t.fish[t.nFish++] = Look(FreshColor(&used), EGSizeNormal, p);
-			while (t.nFish < 5) t.fish[t.nFish++] = Look(FreshColor(&used), EGSizeNormal, RandInt(2) ? other : EGPlain);
-			snprintf(t.prompt, sizeof t.prompt, "fish_%s", pname);
-		} else {          // pattern and colour
-			int c = kCombo[RandInt(6)];
-			t.want = Look(c, -1, p);
-			used = 1u << c;
-			t.fish[t.nFish++] = Look(c, EGSizeNormal, p);
-			t.fish[t.nFish++] = Look(c, EGSizeNormal, RandInt(2) ? other : EGPlain);
-			t.fish[t.nFish++] = Look(FreshColor(&used), EGSizeNormal, p);
-			while (t.nFish < 5) t.fish[t.nFish++] = Look(FreshColor(&used), EGSizeNormal, RandInt(3));
-			snprintf(t.prompt, sizeof t.prompt, "fish_%s_%s", pname, kColors[c].name);
-		}
-		break;
-	}
-	case kLevelCount: {
-		int c = kCombo[RandInt(6)], n = 2 + RandInt(2);
-		t.kind = EGTaskCount;
-		t.want.color = c;
-		t.need = n;
-		used = 1u << c;
-		int same = n + RandInt(2); // sometimes one extra, so she has to stop at the number
-		for (int i = 0; i < same; i++) t.fish[t.nFish++] = Look(c, EGSizeNormal, RandInt(3));
-		int total = MIN(kMaxFish, same + 2 + RandInt(2));
-		while (t.nFish < total) t.fish[t.nFish++] = Look(FreshColor(&used), EGSizeNormal, RandInt(3));
-		snprintf(t.prompt, sizeof t.prompt, "fish_%s_%s", n == 2 ? "two" : "three", kColors[c].name);
-		break;
-	}
-	case kLevelSortColour: {
-		t.kind = EGTaskSort;
-		t.nHomes = step >= 2 ? 3 : 2;
-		int per[3] = { 2, 2, t.nHomes == 3 ? 1 : 0 };
-		for (int h = 0; h < t.nHomes; h++) {
-			int c = h == 0 && RandInt(2) ? kUncommon[RandInt(6)] : FreshColor(&used);
-			used |= 1u << c;
-			t.homes[h] = Look(c, -1, -1);
-			for (int i = 0; i < per[h]; i++) t.fish[t.nFish++] = Look(c, EGSizeNormal, RandInt(3));
-		}
-		snprintf(t.prompt, sizeof t.prompt, "fish_sort_colour");
-		break;
-	}
-	case kLevelSortSize: {
-		t.kind = EGTaskSort;
-		t.nHomes = 2;
-		t.homes[0] = Look(-1, EGSizeBig, -1);
-		t.homes[1] = Look(-1, EGSizeSmall, -1);
-		// Colours vary and do not matter; one pair shares a colour so colour cannot be the rule.
-		int shared = RandInt(kBasicCount);
-		t.fish[t.nFish++] = Look(shared, EGSizeBig, EGPlain);
-		t.fish[t.nFish++] = Look(shared, EGSizeSmall, EGPlain);
-		t.fish[t.nFish++] = Look(RandInt(kBasicCount), EGSizeBig, RandInt(3));
-		t.fish[t.nFish++] = Look(RandInt(kBasicCount), EGSizeSmall, RandInt(3));
-		snprintf(t.prompt, sizeof t.prompt, "fish_sort_size");
-		break;
-	}
-	case kLevelMix: default: {
-		t.kind = EGTaskMix;
-		t.mix = RandInt(kMixCount);
-		EGMix m = kMixes[t.mix];
-		t.want.color = m.result;
-		used = (1u << m.a) | (1u << m.b);
-		if (m.result < kBasicCount) used |= 1u << m.result;
-		t.fish[t.nFish++] = Look(m.result, EGSizeNormal, EGPlain);
-		t.fish[t.nFish++] = Look(m.a, EGSizeNormal, EGPlain); // the ingredients are lures
-		t.fish[t.nFish++] = Look(m.b, EGSizeNormal, EGPlain);
-		int total = 4 + RandInt(2);
-		while (t.nFish < total) t.fish[t.nFish++] = Look(FreshColor(&used), EGSizeNormal, EGPlain);
-		snprintf(t.prompt, sizeof t.prompt, "fish_made_%s", kColors[m.result].name);
-		break;
-	}
-	}
-	for (int i = t.nFish - 1; i > 0; i--) {
-		int j = RandInt(i + 1);
-		EGLook tmp = t.fish[i];
-		t.fish[i] = t.fish[j];
-		t.fish[j] = tmp;
-	}
+	t.want[0] = t.want[1] = kAny;
+	t.hintDelay = 7;
 	return t;
 }
 
-static UIColor *ColorOf(int c) { return EGRGB(kColors[c].r, kColors[c].g, kColors[c].b); }
-
-// Stripes and spots: a darker shade on light fish, pale on dark fish.
-static UIColor *PatternColorOf(int c) {
-	EGFishColor k = kColors[c];
-	if (0.3 * k.r + 0.59 * k.g + 0.11 * k.b < 100) return [UIColor colorWithWhite:0.92 alpha:1];
-	return EGRGB(k.r * 0.55, k.g * 0.55, k.b * 0.55);
+// A random distractor: basic colour, the task's sizes, `noise` percent patterned.
+static EGLook RandomFish(BOOL sizes, int noise) {
+	EGLook l = Look(RandomBasic(), sizes ? RandomSize() : EGSizeNormal, EGPlain, -1);
+	Dress(&l, noise);
+	return l;
 }
+
+// A near miss: the target with exactly one named attribute changed (unnamed ones reshuffled),
+// so she has to listen to every word. `close` picks a neighbouring colour when changing colour.
+static BOOL NearMiss(EGLook target, EGLook want, int attr, BOOL sizes, int noise, BOOL close, EGLook *out) {
+	for (int tries = 0; tries < 40; tries++) {
+		EGLook l = target;
+		if (want.color < 0) l.color = RandomBasic();
+		if (want.size < 0) l.size = sizes ? RandomSize() : EGSizeNormal;
+		if (want.pattern < 0) Dress(&l, noise);
+		else if (want.pcolor < 0 && l.pattern != EGPlain) l.pcolor = PatternColorFor(l.color, -1);
+		switch (attr) {
+		case 0:
+			l.color = close && tries < 20 && target.color < kBasicCount ? kNear[target.color][RandInt(3)] : RandomBasic();
+			break;
+		case 1:
+			l.size = OtherSize(target.size);
+			break;
+		case 2: {
+			// With a named pattern colour, the same colour in the other pattern ("red spots").
+			int p = want.pcolor >= 0 ? 3 - target.pattern : (target.pattern + 1 + RandInt(2)) % 3;
+			l.pattern = p;
+			l.pcolor = p == EGPlain ? -1 : want.pcolor >= 0 ? want.pcolor : PatternColorFor(l.color, -1);
+			break;
+		}
+		case 3:
+			l.pcolor = PatternColorFor(l.color, target.pcolor);
+			break;
+		}
+		if (want.pcolor < 0 && l.pattern != EGPlain && (l.pcolor < 0 || !Contrasts(l.color, l.pcolor)))
+			l.pcolor = PatternColorFor(l.color, -1);
+		if (l.pattern != EGPlain && (l.pcolor < 0 || !Contrasts(l.color, l.pcolor))) continue;
+		if (Matches(l, want)) continue;
+		*out = l;
+		return YES;
+	}
+	return NO;
+}
+
+// Fills a one-target find task: the target, near misses (one per named attribute, more as sim
+// rises), an optional lure whose body is the named pattern colour, then random fish.
+static void FillFind(EGTask *t, EGLook target, int nFish, BOOL sizes, int noise, BOOL lure) {
+	EGLook want = t->want[0];
+	AddFish(t, target);
+	int named[4], k = 0;
+	if (want.color >= 0) named[k++] = 0;
+	if (want.size >= 0) named[k++] = 1;
+	if (want.pattern >= 0) named[k++] = 2;
+	if (want.pcolor >= 0) named[k++] = 3;
+	int nNear = ClampInt(RoundInt(k * (0.5 + t->sim)), 1, nFish - 1);
+	if (lure && want.pcolor >= 0 && t->nFish < nFish) {
+		EGLook l = target;
+		l.color = want.pcolor;
+		int q = want.color >= 0 && Contrasts(want.pcolor, want.color) ? want.color : PatternColorFor(l.color, want.pcolor);
+		if (q >= 0) {
+			l.pcolor = q;
+			if (!Matches(l, want)) {
+				AddFish(t, l);
+				nNear--;
+			}
+		}
+	}
+	int start = RandInt(k);
+	for (int i = 0; i < nNear && t->nFish < nFish; i++) {
+		EGLook l;
+		if (NearMiss(target, want, named[(start + i) % k], sizes, noise, t->sim > 0.5, &l)) AddFish(t, l);
+	}
+	while (t->nFish < nFish) {
+		EGLook l = RandomFish(sizes, noise);
+		if (!Matches(l, want)) AddFish(t, l);
+	}
+}
+
+// A body colour with voice lines, and a pattern colour that reads on it.
+static EGLook PatternedBody(int p) {
+	int c, q;
+	do {
+		c = kBody[RandInt(kBodyCount)];
+		q = PatternColorFor(c, -1);
+	} while (q < 0);
+	return Look(c, EGSizeNormal, p, q);
+}
+
+static void TwoStepSpec(int type, int value, EGLook *want, EGClip np, EGClip then) {
+	*want = kAny;
+	const char *word = "";
+	if (type == 0) { want->color = value; word = kColors[value].name; }
+	if (type == 1) { want->size = value; word = SizeName(value); }
+	if (type == 2) { want->pattern = value; word = PatternAdj(value); }
+	snprintf(np, sizeof(EGClip), "fish_np_%s", word);
+	snprintf(then, sizeof(EGClip), "fish_then_%s", word);
+}
+
+// "Feed the big fish, then the spotty fish!": two single-attribute targets, each matched by
+// exactly one fish, and no fish matches both.
+static void MakeTwoStep(EGTask *t) {
+	int ta, tb;
+	do { ta = RandInt(3); tb = RandInt(3); } while (ta == 1 && tb == 1);
+	int va = ta == 0 ? kBody[RandInt(kBodyCount)] : ta == 1 ? RandomSize() : RandomPattern();
+	int vb;
+	do {
+		vb = tb == 0 ? kBody[RandInt(kBodyCount)] : tb == 1 ? RandomSize() : RandomPattern();
+	} while (ta == tb && va == vb);
+	EGClip npA, thenA, npB, thenB;
+	TwoStepSpec(ta, va, &t->want[0], npA, thenA);
+	TwoStepSpec(tb, vb, &t->want[1], npB, thenB);
+	t->nSteps = 2;
+	AddClip(t, "%s%s", npA, "");
+	AddClip(t, "%s%s", thenB, "");
+	BOOL sizes = ta == 1 || tb == 1;
+	int nFish = ClampInt(RoundInt(4 + 2 * t->sim), 4, 6);
+	for (int step = 0; step < 2; step++) {
+		EGLook want = t->want[step], other = t->want[1 - step];
+		for (;;) {
+			EGLook l = RandomFish(sizes, 60);
+			if (want.color >= 0) { l.color = want.color; Dress(&l, 60); }
+			if (want.size >= 0) l.size = want.size;
+			if (want.pattern >= 0) { l.pattern = want.pattern; l.pcolor = PatternColorFor(l.color, -1); }
+			if (l.pattern != EGPlain && l.pcolor < 0) continue;
+			if (Matches(l, want) && !Matches(l, other)) { AddFish(t, l); break; }
+		}
+	}
+	while (t->nFish < nFish) {
+		EGLook l = RandomFish(sizes, 60);
+		if (!Matches(l, t->want[0]) && !Matches(l, t->want[1])) AddFish(t, l);
+	}
+}
+
+// One find trial at a continuous level (1..11.5). The rung is the level dithered by up to half
+// a step, so a new kind of prompt fades in gradually; sim is how far into that rung it is.
+static EGTask MakeFind(CGFloat level) {
+	EGTask t = NewTask(EGTaskFind);
+	t.rung = ClampInt((int)floor(level - 0.5 + Rand01()), kRungColour, kRungMax);
+	t.sim = Clamp01(level - t.rung + 0.5);
+	int nFish = ClampInt(RoundInt(3.6 + 0.22 * t.rung + 1.3 * t.sim), 3, kMaxFish);
+	if (t.rung == kRungColour) nFish = 4 + (t.sim > 0.8); // the very first rung stays small
+	switch (t.rung) {
+	case kRungColour: {
+		int c = RandInt(3) ? kUncommon[RandInt(6)] : RandomBasic();
+		t.want[0].color = c;
+		unsigned used = 1u << c;
+		for (int i = 0; i < 3; i++) used |= 1u << kNear[c][i]; // keep it easy: no look-alikes
+		AddFish(&t, Look(c, EGSizeNormal, EGPlain, -1));
+		while (t.nFish < nFish) {
+			int d = RandomBasic();
+			if (used & (1u << d)) continue;
+			used |= 1u << d;
+			AddFish(&t, Look(d, EGSizeNormal, EGPlain, -1));
+		}
+		AddClip(&t, "fish_%s%s", kColors[c].name, "");
+		break;
+	}
+	case kRungNear: {
+		int c = RandomBasic(), noise = RoundInt(30 + 50 * t.sim);
+		t.want[0].color = c;
+		unsigned used = 1u << c;
+		EGLook l = Look(c, EGSizeNormal, EGPlain, -1);
+		Dress(&l, noise);
+		AddFish(&t, l);
+		int nNear = ClampInt(1 + RoundInt(2 * t.sim), 1, 3), start = RandInt(3);
+		for (int i = 0; i < nNear; i++) {
+			int d = kNear[c][(start + i) % 3];
+			used |= 1u << d;
+			l = Look(d, EGSizeNormal, EGPlain, -1);
+			Dress(&l, noise);
+			AddFish(&t, l);
+		}
+		while (t.nFish < nFish) {
+			int d = RandomBasic();
+			if (used & (1u << d)) continue;
+			used |= 1u << d;
+			l = Look(d, EGSizeNormal, EGPlain, -1);
+			Dress(&l, noise);
+			AddFish(&t, l);
+		}
+		AddClip(&t, "fish_%s%s", kColors[c].name, "");
+		break;
+	}
+	case kRungShade: {
+		int family = RandInt(3);
+		const int *fam = kShades[family];
+		int pick = RandInt(2), c = fam[pick];
+		t.want[0].color = c;
+		unsigned used = 1u << fam[2]; // the plain hue stays out
+		AddFish(&t, Look(c, EGSizeNormal, EGPlain, -1));
+		AddFish(&t, Look(fam[1 - pick], EGSizeNormal, EGPlain, -1));
+		if (t.sim > 0.6) { // a shade of another family too
+			const int *o = kShades[(family + 1 + RandInt(2)) % 3];
+			AddFish(&t, Look(o[RandInt(2)], EGSizeNormal, EGPlain, -1));
+		}
+		while (t.nFish < nFish) {
+			int d = RandomBasic();
+			if (used & (1u << d)) continue;
+			used |= 1u << d;
+			AddFish(&t, Look(d, EGSizeNormal, EGPlain, -1));
+		}
+		AddClip(&t, "fish_%s%s", kColors[c].name, "");
+		break;
+	}
+	case kRungSize: {
+		int c = kBody[RandInt(kBodyCount)], s = RandomSize(), noise = t.sim > 0.5 ? 50 : 0;
+		t.want[0] = (EGLook){ c, s, -1, -1 };
+		EGLook target = Look(c, s, EGPlain, -1);
+		Dress(&target, noise);
+		FillFind(&t, target, nFish, YES, noise, NO);
+		AddClip(&t, "fish_%s_%s", SizeName(s), kColors[c].name);
+		break;
+	}
+	case kRungPattern: {
+		int p = RandomPattern();
+		t.want[0] = (EGLook){ -1, -1, p, -1 };
+		EGLook target = Look(RandomBasic(), EGSizeNormal, p, -1);
+		target.pcolor = PatternColorFor(target.color, -1);
+		if (target.pcolor < 0) target = PatternedBody(p);
+		FillFind(&t, target, nFish, NO, 70, NO);
+		AddClip(&t, "fish_%s%s", PatternAdj(p), "");
+		break;
+	}
+	case kRungColourPattern: {
+		EGLook target = PatternedBody(RandomPattern());
+		t.want[0] = (EGLook){ target.color, -1, target.pattern, -1 };
+		FillFind(&t, target, nFish, NO, 70, NO);
+		AddClip(&t, "fish_np_%s%s", kColors[target.color].name, "");
+		AddClip(&t, "fish_pp_%s%s", PatternNoun(target.pattern), "");
+		break;
+	}
+	case kRungPatternColour: {
+		int p = RandomPattern(), q = kPatternColors[RandInt(kPatternColorCount)], c;
+		do { c = RandomBasic(); } while (!Contrasts(c, q));
+		EGLook target = Look(c, EGSizeNormal, p, q);
+		t.want[0] = (EGLook){ -1, -1, p, q };
+		FillFind(&t, target, nFish, NO, 70, t.sim > 0.3);
+		AddClip(&t, "fish_np_none%s%s", "", "");
+		AddClip(&t, "fish_pp_%s_%s", kColors[q].name, PatternNoun(p));
+		break;
+	}
+	case kRungTwoColour:
+	case kRungAll: {
+		BOOL all = t.rung == kRungAll;
+		EGLook target = PatternedBody(RandomPattern());
+		if (all) target.size = RandomSize();
+		t.want[0] = (EGLook){ target.color, all ? target.size : -1, target.pattern, target.pcolor };
+		FillFind(&t, target, nFish, all, 70, t.sim > 0.25);
+		if (all) AddClip(&t, "fish_np_%s_%s", SizeName(target.size), kColors[target.color].name);
+		else AddClip(&t, "fish_np_%s%s", kColors[target.color].name, "");
+		AddClip(&t, "fish_pp_%s_%s", kColors[target.pcolor].name, PatternNoun(target.pattern));
+		break;
+	}
+	case kRungSizeColourPattern: {
+		EGLook target = PatternedBody(RandomPattern());
+		target.size = RandomSize();
+		t.want[0] = (EGLook){ target.color, target.size, target.pattern, -1 };
+		FillFind(&t, target, nFish, YES, 70, NO);
+		AddClip(&t, "fish_np_%s_%s", SizeName(target.size), kColors[target.color].name);
+		AddClip(&t, "fish_pp_%s%s", PatternNoun(target.pattern), "");
+		break;
+	}
+	case kRungTwoStep:
+	default:
+		MakeTwoStep(&t);
+		break;
+	}
+	// Longer prompts and busier tanks get a little more quiet time before the first hint.
+	t.hintDelay = 6 + 0.25 * t.rung + 0.5 * t.sim;
+	Shuffle(&t);
+	return t;
+}
+
+// "Feed three red fish!" at a continuous level (1..6): counts 2-4, sometimes one extra matching
+// fish so she has to stop at the number, and later counting by size or pattern.
+static EGTask MakeCount(CGFloat level) {
+	EGTask t = NewTask(EGTaskCount);
+	t.rung = ClampInt((int)floor(level), 1, 6);
+	t.sim = Clamp01(level - 1);
+	int need = 2 + (Rand01() < Clamp01((level - 1.3) / 1.5)) + (Rand01() < Clamp01((level - 4.2) / 1.5));
+	int extra = Rand01() < Clamp01((level - 1.5) / 2.5);
+	int dim = Rand01() < Clamp01((level - 3.4) * 0.6) ? 1 + RandInt(2) : 0; // colour, size, pattern
+	int others = ClampInt(RoundInt(2 + 0.4 * level), 2, kMaxFish - need - extra);
+	int noise = level > 2 ? 60 : 0;
+	const char *nums[] = { "", "", "two", "three", "four" };
+	t.need = need;
+	if (dim == 0) {
+		int c = kBody[RandInt(kBodyCount)];
+		t.want[0].color = c;
+		for (int i = 0; i < need + extra; i++) {
+			EGLook l = Look(c, EGSizeNormal, EGPlain, -1);
+			Dress(&l, noise);
+			AddFish(&t, l);
+		}
+		while (t.nFish < need + extra + others) {
+			int d = level > 3 && RandInt(2) ? kNear[c][RandInt(3)] : RandomBasic();
+			if (d == c) continue;
+			EGLook l = Look(d, EGSizeNormal, EGPlain, -1);
+			Dress(&l, noise);
+			AddFish(&t, l);
+		}
+		AddClip(&t, "fish_%s_%s", nums[need], kColors[c].name);
+	} else if (dim == 1) {
+		int s = RandomSize();
+		t.want[0].size = s;
+		for (int i = 0; i < need + extra; i++) {
+			EGLook l = RandomFish(NO, noise);
+			l.size = s;
+			AddFish(&t, l);
+		}
+		while (t.nFish < need + extra + others) {
+			EGLook l = RandomFish(NO, noise);
+			l.size = OtherSize(s);
+			AddFish(&t, l);
+		}
+		AddClip(&t, "fish_%s_%s", nums[need], SizeName(s));
+	} else {
+		int p = RandomPattern();
+		t.want[0].pattern = p;
+		for (int i = 0; i < need + extra; i++) {
+			EGLook l = PatternedBody(p);
+			l.color = RandomBasic();
+			l.pcolor = PatternColorFor(l.color, -1);
+			if (l.pcolor < 0) l = PatternedBody(p);
+			AddFish(&t, l);
+		}
+		while (t.nFish < need + extra + others) {
+			EGLook l = RandomFish(NO, 100);
+			if (l.pattern != p) AddFish(&t, l);
+		}
+		AddClip(&t, "fish_%s_%s", nums[need], PatternAdj(p));
+	}
+	t.hintDelay = 7 + 0.5 * need;
+	Shuffle(&t);
+	return t;
+}
+
+// One sorting trial. The rule is fixed for the whole round; the level adds fish and shells.
+static EGTask MakeSort(int rule, CGFloat level) {
+	EGTask t = NewTask(EGTaskSort);
+	t.rung = rule;
+	t.sim = Clamp01(level - rule + 0.5);
+	int extra = t.sim > 0.5;
+	switch (rule) {
+	case kSortColour2:
+	case kSortColour3: {
+		t.nHomes = rule == kSortColour3 ? 3 : 2;
+		int per[3] = { 2, 2 + extra, t.nHomes == 3 ? 1 + extra : 0 };
+		unsigned used = 0;
+		for (int h = 0; h < t.nHomes; h++) {
+			int c;
+			do { c = h == 0 && RandInt(2) ? kUncommon[RandInt(6)] : RandomBasic(); } while (used & (1u << c));
+			used |= 1u << c;
+			t.homes[h] = (EGLook){ c, -1, -1, -1 };
+			for (int i = 0; i < per[h]; i++) {
+				EGLook l = Look(c, EGSizeNormal, EGPlain, -1);
+				Dress(&l, t.sim > 0.3 ? 60 : 0);
+				AddFish(&t, l);
+			}
+		}
+		AddClip(&t, "fish_sort_colour%s%s", "", "");
+		break;
+	}
+	case kSortSize: {
+		t.nHomes = 2;
+		t.homes[0] = (EGLook){ -1, EGSizeBig, -1, -1 };
+		t.homes[1] = (EGLook){ -1, EGSizeSmall, -1, -1 };
+		// Colours vary and do not matter; one pair shares a colour so colour cannot be the rule.
+		int shared = RandomBasic();
+		AddFish(&t, Look(shared, EGSizeBig, EGPlain, -1));
+		AddFish(&t, Look(shared, EGSizeSmall, EGPlain, -1));
+		for (int i = 0; i < 1 + extra; i++) {
+			EGLook l = RandomFish(NO, 60);
+			l.size = EGSizeBig;
+			AddFish(&t, l);
+			l = RandomFish(NO, 60);
+			l.size = EGSizeSmall;
+			AddFish(&t, l);
+		}
+		AddClip(&t, "fish_sort_size%s%s", "", "");
+		break;
+	}
+	case kSortPattern: {
+		t.nHomes = 2;
+		t.homes[0] = (EGLook){ -1, -1, EGStripes, -1 };
+		t.homes[1] = (EGLook){ -1, -1, EGSpots, -1 };
+		// One stripy and one spotty fish share a body colour, so colour cannot be the rule.
+		EGLook a = PatternedBody(EGStripes), b = a;
+		b.pattern = EGSpots;
+		AddFish(&t, a);
+		AddFish(&t, b);
+		for (int i = 0; i < 1 + extra; i++) {
+			AddFish(&t, PatternedBody(EGStripes));
+			AddFish(&t, PatternedBody(EGSpots));
+		}
+		AddClip(&t, "fish_sort_pattern%s%s", "", "");
+		break;
+	}
+	case kSortMatch:
+	default: {
+		// Three shells that pairwise share a colour or a pattern: red stripes, blue stripes,
+		// red spots. Every fish belongs to exactly one, so both attributes matter.
+		int n = sizeof kSortMatchColors / sizeof kSortMatchColors[0];
+		int c1 = kSortMatchColors[RandInt(n)], c2;
+		do { c2 = kSortMatchColors[RandInt(n)]; } while (c2 == c1);
+		int p1 = RandomPattern(), p2 = 3 - p1;
+		t.nHomes = 3;
+		t.homes[0] = (EGLook){ c1, -1, p1, -1 };
+		t.homes[1] = (EGLook){ c2, -1, p1, -1 };
+		t.homes[2] = (EGLook){ c1, -1, p2, -1 };
+		int per[3] = { 1 + extra, 1, 1 + (t.sim > 0.8) };
+		for (int h = 0; h < 3; h++)
+			for (int i = 0; i < per[h]; i++)
+				AddFish(&t, Look(t.homes[h].color, EGSizeNormal, t.homes[h].pattern, cWhite));
+		AddClip(&t, "fish_sort_same%s%s", "", "");
+		break;
+	}
+	}
+	t.hintDelay = 10;
+	Shuffle(&t);
+	return t;
+}
+
+// The octopus mixes two colours (level 1..3.5): the three classic mixes first, then all six,
+// later with the result's look-alike colours as extra lures and a longer wait before the reveal.
+static EGTask MakeMix(CGFloat level) {
+	EGTask t = NewTask(EGTaskMix);
+	t.rung = ClampInt((int)floor(level), 1, 3);
+	t.sim = Clamp01(level - 1);
+	t.mix = RandInt(level < 1.8 ? 3 : kMixCount);
+	EGMix m = kMixes[t.mix];
+	t.want[0].color = m.result;
+	unsigned used = (1u << m.a) | (1u << m.b);
+	if (m.result < kBasicCount) used |= 1u << m.result;
+	if (m.result == cLightBlue) used |= 1u << cBlue;
+	AddFish(&t, Look(m.result, EGSizeNormal, EGPlain, -1));
+	AddFish(&t, Look(m.a, EGSizeNormal, EGPlain, -1)); // the ingredients are lures
+	AddFish(&t, Look(m.b, EGSizeNormal, EGPlain, -1));
+	int total = ClampInt(RoundInt(4 + 1.2 * t.sim), 4, 6);
+	if (level > 2.4 && m.result < kBasicCount) {
+		for (int i = 0; i < 3 && t.nFish < total; i++) {
+			int d = kNear[m.result][i];
+			if (used & (1u << d)) continue;
+			used |= 1u << d;
+			AddFish(&t, Look(d, EGSizeNormal, EGPlain, -1));
+		}
+	}
+	while (t.nFish < total) {
+		int d = RandomBasic();
+		if (used & (1u << d)) continue;
+		used |= 1u << d;
+		AddFish(&t, Look(d, EGSizeNormal, EGPlain, -1));
+	}
+	AddClip(&t, "fish_mix_%s_%s", kColors[m.a].name, kColors[m.b].name);
+	t.revealDelay = 2.8 + 0.8 * (level - 1);
+	t.hintDelay = t.revealDelay + 7;
+	Shuffle(&t);
+	return t;
+}
+
+// What the voice says about a fish she tapped: the first named attribute that differs, said
+// postnominally ("That fish is pink!", "That fish has blue stripes!"). For a match, the
+// confirming line. Returns the clip count (1).
+static int LabelFor(EGLook l, EGLook want, EGClip out) {
+	BOOL qNamed = want.pcolor >= 0;
+	if (want.color >= 0 && l.color != want.color)
+		snprintf(out, sizeof(EGClip), "fish_is_%s", kColors[l.color].name);
+	else if (want.size >= 0 && l.size != want.size)
+		snprintf(out, sizeof(EGClip), "fish_this_%s", SizeName(l.size));
+	else if (want.pattern >= 0 && l.pattern != want.pattern) {
+		if (l.pattern == EGPlain) snprintf(out, sizeof(EGClip), "fish_no_%s", PatternNoun(want.pattern));
+		else if (qNamed) snprintf(out, sizeof(EGClip), "fish_has_%s_%s", kColors[l.pcolor].name, PatternNoun(l.pattern));
+		else snprintf(out, sizeof(EGClip), "fish_this_%s", PatternNoun(l.pattern));
+	} else if (qNamed && l.pattern != EGPlain)
+		snprintf(out, sizeof(EGClip), "fish_has_%s_%s", kColors[l.pcolor].name, PatternNoun(l.pattern));
+	else
+		snprintf(out, sizeof(EGClip), "fish_is_%s", kColors[l.color].name);
+	return 1;
+}
+
+// What the voice says about a fish while sorting, by the round's rule.
+static int SortLabel(EGLook l, int rule, EGClip out[2]) {
+	if (rule == kSortSize) {
+		snprintf(out[0], sizeof(EGClip), "fish_this_%s", SizeName(l.size));
+		return 1;
+	}
+	if (rule == kSortPattern) {
+		snprintf(out[0], sizeof(EGClip), "fish_this_%s", PatternNoun(l.pattern));
+		return 1;
+	}
+	snprintf(out[0], sizeof(EGClip), "fish_is_%s", kColors[l.color].name);
+	if (rule != kSortMatch) return 1;
+	snprintf(out[1], sizeof(EGClip), "fish_it_%s", PatternNoun(l.pattern));
+	return 2;
+}
+
+// END MODEL
+
+static UIColor *ColorOf(int c) { return EGRGB(kColors[c].r, kColors[c].g, kColors[c].b); }
 
 static CGFloat SizeScale(int s) { return s == EGSizeBig ? 1.0 : s == EGSizeSmall ? 0.56 : 0.78; }
 
 #pragma mark - Drawing
 
 static const CGSize kFishTex = { 240, 156 };
+static UIColor *RimColor(void) { return EGRGB(25, 40, 75); }
 
 // Fish geometry inside r (UIKit coordinates, facing right).
 static CGRect FishBodyRect(CGRect r) {
@@ -263,76 +715,108 @@ static NSArray<UIBezierPath *> *FishParts(CGRect r) {
 	return @[ tail, fin, [UIBezierPath bezierPathWithOvalInRect:FishBodyRect(r)] ];
 }
 
-static void FillFish(CGRect r, UIColor *c) {
-	[c setFill];
-	for (UIBezierPath *p in FishParts(r)) [p fill];
+// The pattern shapes, sized to read at small-fish scale on the iPad mini (stripes ~11 px wide,
+// spots ~10-13 px across when the fish is small).
+static NSArray<UIBezierPath *> *PatternParts(CGRect r, int pattern) {
+	CGFloat w = r.size.width, h = r.size.height, x = r.origin.x, y = r.origin.y;
+	NSMutableArray *parts = [NSMutableArray array];
+	if (pattern == EGStripes) {
+		for (int i = 0; i < 3; i++)
+			[parts addObject:[UIBezierPath bezierPathWithRoundedRect:CGRectMake(x + w * (0.3 + i * 0.145), y, w * 0.088, h)
+				cornerRadius:w * 0.03]];
+	} else if (pattern == EGSpots) {
+		const CGFloat spots[][3] = { {0.35, 0.36, 0.08}, {0.52, 0.64, 0.085}, {0.57, 0.3, 0.065},
+			{0.32, 0.67, 0.06}, {0.68, 0.7, 0.055} };
+		for (int i = 0; i < 5; i++) {
+			CGFloat d = w * spots[i][2] * 2;
+			[parts addObject:[UIBezierPath bezierPathWithOvalInRect:CGRectMake(x + w * spots[i][0] - d / 2, y + h * spots[i][1] - d / 2, d, d)]];
+		}
+	}
+	return parts;
 }
 
-// A dark rim drawn under the body so every colour (white and light blue too) stands out in water.
-static void RimFish(CGRect r) {
-	UIColor *rim = EGRGB(25, 40, 75);
-	[rim setFill];
-	[rim setStroke];
+// Pattern fill plus a thin dark outline, clipped to `clip`, so white on yellow still reads.
+static void DrawPattern(CGContextRef ctx, CGRect r, UIBezierPath *clip, int pattern, UIColor *c) {
+	if (pattern == EGPlain) return;
+	CGContextSaveGState(ctx);
+	[clip addClip];
+	for (UIBezierPath *p in PatternParts(r, pattern)) {
+		[c setFill];
+		[p fill];
+		p.lineWidth = 3;
+		[[RimColor() colorWithAlphaComponent:0.5] setStroke];
+		[p stroke];
+	}
+	CGContextRestoreGState(ctx);
+}
+
+static const CGFloat kMouth[4] = { 0.845, 0.47, 0.115, 0.26 }; // open mouth, as fractions of the fish rect
+
+static void DrawFish(CGContextRef ctx, CGRect r, EGLook l) {
+	CGFloat w = r.size.width, h = r.size.height, x = r.origin.x, y = r.origin.y;
+	// A dark rim under the body so every colour (white and light blue too) stands out in water.
+	[RimColor() setFill];
+	[RimColor() setStroke];
 	for (UIBezierPath *p in FishParts(r)) {
 		p.lineWidth = 8;
 		p.lineJoinStyle = kCGLineJoinRound;
 		[p fill];
 		[p stroke];
 	}
-}
-
-static void PatternFish(CGContextRef ctx, CGRect r, int pattern, UIColor *c) {
-	if (pattern == EGPlain) return;
-	CGFloat w = r.size.width, h = r.size.height, x = r.origin.x, y = r.origin.y;
-	CGContextSaveGState(ctx);
-	[[UIBezierPath bezierPathWithOvalInRect:FishBodyRect(r)] addClip];
-	[c setFill];
-	if (pattern == EGStripes) {
-		for (int i = 0; i < 3; i++)
-			[[UIBezierPath bezierPathWithRoundedRect:CGRectMake(x + w * (0.3 + i * 0.14), y, w * 0.075, h) cornerRadius:w * 0.03] fill];
-	} else {
-		const CGFloat spots[][3] = { {0.34, 0.34, 0.07}, {0.5, 0.62, 0.075}, {0.58, 0.28, 0.055},
-			{0.3, 0.62, 0.05}, {0.66, 0.62, 0.05}, {0.45, 0.45, 0.04} };
-		for (int i = 0; i < 6; i++) {
-			CGFloat d = w * spots[i][2] * 2;
-			[EGArt fillEllipse:CGRectMake(x + w * spots[i][0] - d / 2, y + h * spots[i][1] - d / 2, d, d) color:c];
-		}
-	}
-	CGContextRestoreGState(ctx);
-}
-
-static void FaceFish(CGRect r, BOOL open) {
-	CGFloat w = r.size.width, h = r.size.height, x = r.origin.x, y = r.origin.y;
+	[ColorOf(l.color) setFill];
+	for (UIBezierPath *p in FishParts(r)) [p fill];
+	if (l.pattern != EGPlain && l.pcolor >= 0)
+		DrawPattern(ctx, r, [UIBezierPath bezierPathWithOvalInRect:FishBodyRect(r)], l.pattern, ColorOf(l.pcolor));
+	// Face: belly shine, eye, and a closed smile that the open-mouth sprite fully covers.
 	[EGArt fillEllipse:CGRectMake(x + w * 0.4, y + h * 0.52, w * 0.4, h * 0.24) color:[UIColor colorWithWhite:1 alpha:0.3]];
 	[EGArt fillEllipse:CGRectMake(x + w * 0.69, y + h * 0.26, w * 0.16, w * 0.16) color:[UIColor whiteColor]];
 	[EGArt fillEllipse:CGRectMake(x + w * 0.745, y + h * 0.31, w * 0.085, w * 0.095) color:EGRGB(40, 30, 40)];
 	[EGArt fillEllipse:CGRectMake(x + w * 0.775, y + h * 0.32, w * 0.03, w * 0.03) color:[UIColor whiteColor]];
-	if (open) {
-		[EGArt fillEllipse:CGRectMake(x + w * 0.86, y + h * 0.5, w * 0.09, h * 0.2) color:EGRGB(120, 30, 50)];
-	} else {
-		UIBezierPath *m = [UIBezierPath bezierPath];
-		[m moveToPoint:CGPointMake(x + w * 0.84, y + h * 0.58)];
-		[m addQuadCurveToPoint:CGPointMake(x + w * 0.94, y + h * 0.56) controlPoint:CGPointMake(x + w * 0.9, y + h * 0.68)];
-		m.lineWidth = 4;
-		m.lineCapStyle = kCGLineCapRound;
-		[EGRGB(40, 30, 40) setStroke];
-		[m stroke];
-	}
+	UIBezierPath *m = [UIBezierPath bezierPath];
+	[m moveToPoint:CGPointMake(x + w * 0.86, y + h * 0.58)];
+	[m addQuadCurveToPoint:CGPointMake(x + w * 0.94, y + h * 0.56) controlPoint:CGPointMake(x + w * 0.9, y + h * 0.67)];
+	m.lineWidth = 4;
+	m.lineCapStyle = kCGLineCapRound;
+	[EGRGB(40, 30, 40) setStroke];
+	[m stroke];
 }
 
 static CGRect FishRect(CGSize s) { return CGRectMake(7, 7, s.width - 14, s.height - 14); }
 
-// Fish are drawn as layers: a dark rim, a white body and pattern (tinted per fish), and an
-// untinted face. Five small textures cover every colour, size, and pattern.
-static SKTexture *FishTexture(NSString *part) {
-	return [EGArt textureNamed:[@"fish_" stringByAppendingString:part] size:kFishTex draw:^(CGContextRef ctx, CGSize s) {
-		CGRect r = FishRect(s);
-		if ([part isEqualToString:@"rim"]) RimFish(r);
-		else if ([part isEqualToString:@"body"]) FillFish(r, [UIColor whiteColor]);
-		else if ([part isEqualToString:@"stripes"]) PatternFish(ctx, r, EGStripes, [UIColor whiteColor]);
-		else if ([part isEqualToString:@"spots"]) PatternFish(ctx, r, EGSpots, [UIColor whiteColor]);
-		else FaceFish(r, [part isEqualToString:@"open"]);
+// Each look is flattened into one texture (rim, body, pattern, face), so a fish is one sprite.
+// Only the looks in use are drawn; the cache is capped so a long session cannot pile them up
+// (sprites keep the textures they show alive).
+static SKTexture *FishTexture(EGLook l) {
+	static NSMutableDictionary<NSNumber *, SKTexture *> *cache;
+	if (!cache) cache = [NSMutableDictionary new];
+	NSNumber *key = @(l.color * 10000 + l.pattern * 100 + (l.pcolor + 1));
+	SKTexture *tex = cache[key];
+	if (tex) return tex;
+	if (cache.count >= 48) [cache removeAllObjects];
+	UIGraphicsBeginImageContextWithOptions(kFishTex, NO, 0);
+	DrawFish(UIGraphicsGetCurrentContext(), FishRect(kFishTex), l);
+	UIImage *img = UIGraphicsGetImageFromCurrentImageContext();
+	UIGraphicsEndImageContext();
+	tex = [SKTexture textureWithImage:img];
+	cache[key] = tex;
+	return tex;
+}
+
+// The open mouth, a small sprite shown over the face only while munching.
+static SKTexture *MouthTexture(CGSize *size) {
+	CGRect r = FishRect(kFishTex);
+	CGSize s = CGSizeMake(ceil(r.size.width * kMouth[2]) + 4, ceil(r.size.height * kMouth[3]) + 4);
+	if (size) *size = s;
+	return [EGArt textureNamed:@"fish_mouth" size:s draw:^(CGContextRef ctx, CGSize sz) {
+		[EGArt fillEllipse:CGRectMake(2, 2, sz.width - 4, sz.height - 4) color:EGRGB(120, 30, 50)];
 	}];
+}
+
+static CGPoint MouthOffset(void) {
+	CGRect r = FishRect(kFishTex);
+	CGFloat cx = r.origin.x + r.size.width * (kMouth[0] + kMouth[2] / 2);
+	CGFloat cy = r.origin.y + r.size.height * (kMouth[1] + kMouth[3] / 2);
+	return CGPointMake(cx - kFishTex.width / 2, kFishTex.height / 2 - cy);
 }
 
 static SKTexture *GlowTexture(void) {
@@ -348,27 +832,36 @@ static SKTexture *GlowTexture(void) {
 	}];
 }
 
-// Scallop shell home: a white fill (tinted) and an untinted ridges overlay.
-static SKTexture *ShellTexture(BOOL ridges) {
-	return [EGArt textureNamed:ridges ? @"fish_shell_lines" : @"fish_shell" size:CGSizeMake(180, 140) draw:^(CGContextRef ctx, CGSize s) {
-		if (!ridges) {
-			[[UIColor whiteColor] setFill];
-			// Fill each piece separately so overlapping lobes never cancel out.
-			UIBezierPath *dome = [UIBezierPath bezierPathWithArcCenter:CGPointMake(90, 112) radius:78 startAngle:M_PI endAngle:0 clockwise:YES];
-			[dome closePath];
-			[dome fill];
-			for (int i = 0; i <= 6; i++) {
-				CGFloat a = M_PI + i * M_PI / 6;
-				[[UIBezierPath bezierPathWithOvalInRect:CGRectMake(90 + 74 * cos(a) - 14, 112 + 74 * sin(a) - 14, 28, 28)] fill];
-			}
-			UIBezierPath *base = [UIBezierPath bezierPath];
-			[base moveToPoint:CGPointMake(68, 108)];
-			[base addLineToPoint:CGPointMake(112, 108)];
-			[base addLineToPoint:CGPointMake(122, 134)];
-			[base addLineToPoint:CGPointMake(58, 134)];
-			[base closePath];
-			[base fill];
-			return;
+// Scallop shell home, flattened per look: colour (or sand when colour is not the rule), an
+// optional stripe/spot pattern (white on coloured shells, navy on sand), and the ridges.
+static const CGSize kShellTex = { 180, 140 };
+
+static SKTexture *ShellTexture(EGLook home) {
+	NSString *key = [NSString stringWithFormat:@"fish_shell_%d_%d", home.color, home.pattern];
+	return [EGArt textureNamed:key size:kShellTex draw:^(CGContextRef ctx, CGSize s) {
+		UIColor *fill = home.color >= 0 ? ColorOf(home.color) : EGRGB(255, 225, 205);
+		UIBezierPath *shape = [UIBezierPath bezierPath];
+		UIBezierPath *dome = [UIBezierPath bezierPathWithArcCenter:CGPointMake(90, 112) radius:78 startAngle:M_PI endAngle:0 clockwise:YES];
+		[dome closePath];
+		[shape appendPath:dome];
+		[fill setFill];
+		// Fill each piece separately so overlapping lobes never cancel out.
+		[dome fill];
+		for (int i = 0; i <= 6; i++) {
+			CGFloat a = M_PI + i * M_PI / 6;
+			UIBezierPath *lobe = [UIBezierPath bezierPathWithOvalInRect:CGRectMake(90 + 74 * cos(a) - 14, 112 + 74 * sin(a) - 14, 28, 28)];
+			[lobe fill];
+		}
+		UIBezierPath *base = [UIBezierPath bezierPath];
+		[base moveToPoint:CGPointMake(68, 108)];
+		[base addLineToPoint:CGPointMake(112, 108)];
+		[base addLineToPoint:CGPointMake(122, 134)];
+		[base addLineToPoint:CGPointMake(58, 134)];
+		[base closePath];
+		[base fill];
+		if (home.pattern > EGPlain) {
+			UIColor *pc = home.color >= 0 ? [UIColor whiteColor] : EGRGB(45, 60, 120);
+			DrawPattern(ctx, CGRectMake(-2, 28, 190, 100), dome, home.pattern, pc);
 		}
 		[[UIColor colorWithRed:0.1 green:0.15 blue:0.3 alpha:0.35] setStroke];
 		for (int i = 1; i < 6; i++) {
@@ -387,11 +880,41 @@ static SKTexture *ShellTexture(BOOL ridges) {
 	}];
 }
 
+// Voice clip length from its WAV header, so composed prompts can be chained tightly.
+static NSTimeInterval VoiceDuration(NSString *name) {
+	static NSMutableDictionary<NSString *, NSNumber *> *cache;
+	if (!cache) cache = [NSMutableDictionary new];
+	NSNumber *known = cache[name];
+	if (known) return known.doubleValue;
+	NSString *path = [[[NSBundle mainBundle].resourcePath stringByAppendingPathComponent:@"Sounds"]
+		stringByAppendingPathComponent:[NSString stringWithFormat:@"vo_%@.wav", name]];
+	NSFileHandle *fh = [NSFileHandle fileHandleForReadingAtPath:path];
+	NSData *d = [fh readDataOfLength:512];
+	[fh closeFile];
+	NSTimeInterval dur = 0;
+	const uint8_t *b = d.bytes;
+	if (d.length >= 12 && !memcmp(b, "RIFF", 4) && !memcmp(b + 8, "WAVE", 4)) {
+		uint32_t byteRate = 0;
+		for (NSUInteger off = 12; off + 8 <= d.length;) {
+			uint32_t size = b[off + 4] | b[off + 5] << 8 | b[off + 6] << 16 | (uint32_t)b[off + 7] << 24;
+			if (!memcmp(b + off, "fmt ", 4) && off + 20 <= d.length)
+				byteRate = b[off + 16] | b[off + 17] << 8 | b[off + 18] << 16 | (uint32_t)b[off + 19] << 24;
+			if (!memcmp(b + off, "data", 4)) {
+				if (byteRate) dur = (NSTimeInterval)size / byteRate;
+				break;
+			}
+			off += 8 + size + (size & 1);
+		}
+	}
+	cache[name] = @(dur);
+	return dur;
+}
+
 #pragma mark - Nodes
 
 @interface EGFish : SKNode
 @property (nonatomic, strong) SKNode *art;   // scaled/wiggled as one
-@property (nonatomic, strong) SKSpriteNode *body, *pattern, *face, *glow;
+@property (nonatomic, strong) SKSpriteNode *body, *mouth, *glow;
 @property (nonatomic) EGLook look;
 @property (nonatomic) CGFloat unit, vx, baseY, phase, boost;
 @property (nonatomic) BOOL active, fed, held, homing;
@@ -411,16 +934,15 @@ static SKTexture *ShellTexture(BOOL ridges) {
 	[f addChild:f.glow];
 	f.art = [SKNode node];
 	[f addChild:f.art];
-	[f.art addChild:[SKSpriteNode spriteNodeWithTexture:FishTexture(@"rim")]];
-	f.body = [SKSpriteNode spriteNodeWithTexture:FishTexture(@"body")];
-	f.body.colorBlendFactor = 1;
+	f.body = [SKSpriteNode spriteNodeWithTexture:FishTexture(Look(cWhite, EGSizeNormal, EGPlain, -1)) size:kFishTex];
 	[f.art addChild:f.body];
-	f.pattern = [SKSpriteNode spriteNodeWithTexture:FishTexture(@"stripes")];
-	f.pattern.colorBlendFactor = 1;
-	[f.art addChild:f.pattern];
-	f.face = [SKSpriteNode spriteNodeWithTexture:FishTexture(@"closed")];
-	[f.art addChild:f.face];
-	[f setLook:Look(cWhite, EGSizeNormal, EGPlain)];
+	CGSize ms;
+	f.mouth = [SKSpriteNode spriteNodeWithTexture:MouthTexture(&ms) size:ms];
+	f.mouth.position = MouthOffset();
+	f.mouth.zPosition = 0.1;
+	f.mouth.hidden = YES;
+	[f.art addChild:f.mouth];
+	[f setLook:Look(cWhite, EGSizeNormal, EGPlain, -1)];
 	return f;
 }
 
@@ -428,12 +950,7 @@ static SKTexture *ShellTexture(BOOL ridges) {
 
 - (void)setLook:(EGLook)l {
 	_look = l;
-	self.body.color = ColorOf(l.color);
-	self.pattern.hidden = l.pattern == EGPlain;
-	if (l.pattern != EGPlain) {
-		self.pattern.texture = FishTexture(l.pattern == EGStripes ? @"stripes" : @"spots");
-		self.pattern.color = PatternColorOf(l.color);
-	}
+	self.body.texture = FishTexture(l);
 	[self orient:YES];
 }
 
@@ -442,6 +959,12 @@ static SKTexture *ShellTexture(BOOL ridges) {
 	CGFloat s = [self sizeScale];
 	self.xScale = right ? s : -s;
 	self.yScale = s;
+}
+
+- (void)chomp {
+	[self.mouth removeActionForKey:@"chomp"];
+	SKAction *show = [SKAction unhide], *hide = [SKAction hide], *beat = [SKAction waitForDuration:0.14];
+	[self.mouth runAction:[SKAction sequence:@[ show, beat, hide, beat, show, beat, hide ]] withKey:@"chomp"];
 }
 
 @end
@@ -456,7 +979,14 @@ static SKTexture *ShellTexture(BOOL ridges) {
 
 #pragma mark - Scene
 
-static int gAutoCycle; // autoplay walks every level, one task each, across visits
+static const int kMaxRound = 6;
+static const int kMaxIcons = 4;
+// A composed prompt starts its next clip this long before the previous one ends: the clip's
+// trailing silence and fade, so the words run on naturally without overlapping.
+static const NSTimeInterval kClipJoin = 0.05;
+static NSString *const kOldLevelKey = @"eg.fish.level"; // the nine-level game; read once to seed the skills
+static int gAutoCycle;   // autoplay walks every task kind, across visits
+static int gAutoLevel[4]; // and sweeps each kind's level
 
 @implementation EGFishScene {
 	NSMutableArray<EGFish *> *_fish;
@@ -468,15 +998,16 @@ static int gAutoCycle; // autoplay walks every level, one task each, across visi
 	CGPoint _pearlHome[kMaxRound];
 
 	BOOL _autoPlay;
-	int _level;
-	BOOL _leveledUp;
-	int _step, _roundLength;
-	int _scores[kMaxRound], _nScores;
+	EGSkill *_find, *_count, *_sort, *_mix;
+	EGSkill *_skill;          // the skill the current trial is scored on
+	int _round, _step, _roundLength, _sortRule;
+	BOOL _sortRound, _saidSortNew;
 
 	EGTask _task;
 	BOOL _playing;            // accepting answers for the current task
 	int _wrong, _fedCount, _sorted, _autoHomed;
-	BOOL _reminded, _glowShown, _revealed;
+	BOOL _reminded, _glowShown, _revealed, _hinted;
+	BOOL _stepFed[2];
 	EGFish *_hintFish;
 
 	EGFish *_drag;
@@ -494,14 +1025,8 @@ static int gAutoCycle; // autoplay walks every level, one task each, across visi
 		[EGArt fillVerticalGradient:ctx rect:CGRectMake(0, 0, s.width, s.height) top:EGRGB(90, 200, 240) bottom:EGRGB(20, 100, 190)];
 		[EGArt fillEllipse:CGRectMake(-40, s.height - 50, s.width + 80, 120) color:EGRGB(245, 215, 150)];
 		CGRect big = CGRectMake(50, 45, 230, 150), small = CGRectMake(275, 150, 115, 75);
-		RimFish(big);
-		FillFish(big, ColorOf(cOrange));
-		PatternFish(ctx, big, EGStripes, PatternColorOf(cOrange));
-		FaceFish(big, NO);
-		RimFish(small);
-		FillFish(small, ColorOf(cPink));
-		PatternFish(ctx, small, EGSpots, PatternColorOf(cPink));
-		FaceFish(small, NO);
+		DrawFish(ctx, big, Look(cYellow, EGSizeBig, EGStripes, cRed));
+		DrawFish(ctx, small, Look(cBlue, EGSizeSmall, EGSpots, cYellow));
 		for (int i = 0; i < 4; i++) {
 			UIBezierPath *bp = [UIBezierPath bezierPathWithOvalInRect:CGRectMake(310 + i * 12, 40 + i * 26, 18 + i * 4, 18 + i * 4)];
 			bp.lineWidth = 3;
@@ -635,10 +1160,14 @@ static int gAutoCycle; // autoplay walks every level, one task each, across visi
 	}];
 }
 
+
 - (void)buildScene {
 	_autoPlay = [[NSUserDefaults standardUserDefaults] boolForKey:@"EGAutoPlay"];
-	NSInteger saved = [[NSUserDefaults standardUserDefaults] integerForKey:kLevelKey];
-	_level = (int)MAX(kLevelColours, MIN(kLevelMax, saved ?: kLevelColours));
+	_find = [EGSkill named:@"fish.find" min:kRungColour max:kRungMax + 0.5 start:1.5];
+	_count = [EGSkill named:@"fish.count" min:1 max:6 start:1.5];
+	_sort = [EGSkill named:@"fish.sort" min:kSortColour2 max:kSortMax + 0.5 start:1.2];
+	_mix = [EGSkill named:@"fish.mix" min:1 max:3.5 start:1.2];
+	[self seedFromOldLevel];
 
 	[self setBackground:[self background]];
 
@@ -684,8 +1213,7 @@ static int gAutoCycle; // autoplay walks every level, one task each, across visi
 
 	_homes = [NSMutableArray array];
 	for (int i = 0; i < 3; i++) {
-		EGHome *h = [EGHome spriteNodeWithTexture:ShellTexture(NO)];
-		h.colorBlendFactor = 1;
+		EGHome *h = [EGHome spriteNodeWithTexture:ShellTexture(kAny)];
 		h.zPosition = 8;
 		h.hidden = YES;
 		h.glow = [SKSpriteNode spriteNodeWithTexture:GlowTexture() size:CGSizeMake(280, 230)];
@@ -694,7 +1222,6 @@ static int gAutoCycle; // autoplay walks every level, one task each, across visi
 		h.glow.zPosition = -1;
 		h.glow.hidden = YES;
 		[h addChild:h.glow];
-		[h addChild:[SKSpriteNode spriteNodeWithTexture:ShellTexture(YES)]];
 		[self addChild:h];
 		[_homes addObject:h];
 	}
@@ -725,7 +1252,7 @@ static int gAutoCycle; // autoplay walks every level, one task each, across visi
 	[_prompt runAction:[SKAction repeatActionForever:[SKAction sequence:@[
 		[SKAction moveByX:0 y:8 duration:1.0], [SKAction moveByX:0 y:-8 duration:1.0] ]]]];
 	_icons = [NSMutableArray array];
-	for (int i = 0; i < 3; i++) {
+	for (int i = 0; i < kMaxIcons; i++) {
 		EGFish *icon = [EGFish fishWithUnit:0.55];
 		icon.zPosition = 1;
 		icon.hidden = YES;
@@ -745,17 +1272,29 @@ static int gAutoCycle; // autoplay walks every level, one task each, across visi
 		[_prompt addChild:rim];
 		if (i == 0) _blobA = rim; else _blobB = rim;
 	}
-	_shellIcon = [SKSpriteNode spriteNodeWithTexture:ShellTexture(NO) size:CGSizeMake(100, 78)];
+	_shellIcon = [SKSpriteNode spriteNodeWithTexture:ShellTexture(kAny) size:CGSizeMake(100, 78)];
 	_shellIcon.zPosition = 1;
 	_shellIcon.hidden = YES;
-	[_shellIcon addChild:[SKSpriteNode spriteNodeWithTexture:ShellTexture(YES) size:CGSizeMake(100, 78)]];
 	[_prompt addChild:_shellIcon];
 
-	[EGSound say:@"fish_hello"];
+	[self speak:@"fish_hello"];
 	[self startRoundAfter:1.8];
 }
 
-#pragma mark - Timing helpers
+// The nine-level game saved one number; turn it into starting handicaps once.
+- (void)seedFromOldLevel {
+	if (!_find.isNew) return;
+	NSInteger old = [[NSUserDefaults standardUserDefaults] integerForKey:kOldLevelKey];
+	if (old <= 0) return;
+	const CGFloat findSeed[] = { 1.5, 1.5, 2.3, 3.3, 4.3, 5.3, 6, 6, 6, 6 };
+	[_find seedLevel:findSeed[MIN(old, 9)]];
+	if (old >= 6) [_count seedLevel:2.5];
+	if (old >= 8) [_sort seedLevel:3.3];
+	else if (old == 7) [_sort seedLevel:1.6];
+	if (old >= 9) [_mix seedLevel:1.5];
+}
+
+#pragma mark - Timing and voice
 
 // Hint delays shrink in autoplay so the soak test reaches every hint stage.
 - (NSTimeInterval)wait:(NSTimeInterval)s { return _autoPlay ? s * 0.3 : s; }
@@ -764,12 +1303,45 @@ static int gAutoCycle; // autoplay walks every level, one task each, across visi
 	[self runAction:[SKAction sequence:@[ [SKAction waitForDuration:delay], [SKAction runBlock:block] ]] withKey:key];
 }
 
-#pragma mark - Rounds and adaptation
+// Plays clips back to back on the one voice channel ("Feed the yellow fish," + "with red
+// stripes!"). Anything said later cancels the rest of the chain.
+- (void)sayClips:(NSArray<NSString *> *)clips {
+	[self removeActionForKey:@"voice"];
+	if (!clips.count) return;
+	[EGSound say:clips[0]];
+	if (clips.count == 1) return;
+	NSMutableArray<SKAction *> *seq = [NSMutableArray array];
+	for (NSUInteger i = 1; i < clips.count; i++) {
+		NSString *next = clips[i];
+		[seq addObject:[SKAction waitForDuration:MAX(0.1, VoiceDuration(clips[i - 1]) - kClipJoin)]];
+		[seq addObject:[SKAction runBlock:^{ [EGSound say:next]; }]];
+	}
+	[self runAction:[SKAction sequence:seq] withKey:@"voice"];
+}
+
+- (void)speak:(NSString *)clip {
+	[self sayClips:@[ clip ]];
+}
+
+- (void)speak:(NSString *)clip after:(NSTimeInterval)delay {
+	__weak EGFishScene *ws = self;
+	[self after:delay run:^{ [ws speak:clip]; }];
+}
+
+static NSArray<NSString *> *ClipArray(const EGClip *clips, int n) {
+	NSMutableArray *a = [NSMutableArray array];
+	for (int i = 0; i < n; i++) [a addObject:[NSString stringWithUTF8String:clips[i]]];
+	return a;
+}
+
+#pragma mark - Rounds
 
 - (void)startRoundAfter:(NSTimeInterval)delay {
+	_round++;
 	_step = 0;
-	_nScores = 0;
-	_roundLength = _autoPlay ? 4 : (_level == kLevelSortColour || _level == kLevelSortSize) ? 3 : kMaxRound;
+	// Every third round is a sorting round once she is past big and small; one rule per round.
+	_sortRound = !_autoPlay && _find.level >= 4.5 && _round % 3 == 0;
+	_roundLength = _autoPlay ? 4 : _sortRound ? 3 : kMaxRound;
 	for (int i = 0; i < kMaxRound; i++) {
 		SKSpriteNode *p = _pearls[i];
 		[p removeAllActions];
@@ -778,28 +1350,54 @@ static int gAutoCycle; // autoplay walks every level, one task each, across visi
 		p.alpha = 0.3;
 		[p setScale:1];
 	}
-	if (_leveledUp) {
-		_leveledUp = NO;
-		[self say:@"fish_new_game" after:delay];
+	if (_sortRound && !_saidSortNew) {
+		_saidSortNew = YES;
+		[self speak:@"fish_new_game" after:delay];
 		delay += 1.6;
 	}
 	__weak EGFishScene *ws = self;
 	[self schedule:@"task" after:delay run:^{ [ws nextTask]; }];
 }
 
-- (int)levelForStep {
-	if (_autoPlay) return gAutoCycle++ % kLevelMax + 1;
-	return _level;
+// A round is mostly finding; counting joins at slot 3 once colours are solid, and colour mixing
+// or a second count at slot 5 later on.
+- (EGTaskKind)kindForStep {
+	if (_autoPlay) {
+		static const EGTaskKind cycle[] = { EGTaskFind, EGTaskCount, EGTaskFind, EGTaskSort, EGTaskFind, EGTaskMix };
+		return cycle[gAutoCycle % 6];
+	}
+	if (_sortRound) return EGTaskSort;
+	BOOL canCount = _find.level >= 3, canMix = _find.level >= 6.5;
+	if (_step == 2 && canCount) return EGTaskCount;
+	if (_step == 4 && canMix && _round % 2) return EGTaskMix;
+	if (_step == 4 && canCount) return EGTaskCount;
+	return EGTaskFind;
+}
+
+// Autoplay ignores the handicap and sweeps every level of every kind instead.
+- (CGFloat)autoLevelFor:(EGSkill *)skill kind:(EGTaskKind)kind {
+	CGFloat span = skill.maxLevel - skill.minLevel;
+	return skill.minLevel + fmod(gAutoLevel[kind]++ * 0.7, span + 0.01);
 }
 
 - (void)nextTask {
-	int level = [self levelForStep];
-	BOOL review = !_autoPlay && _step == 3 && level >= kLevelClose && level != kLevelSortColour && level != kLevelSortSize;
-	if (review) level = 1 + RandInt(MIN(level - 1, kLevelCount));
-	_task = MakeTask(level, _step);
-	_task.review = review;
+	EGTaskKind kind = [self kindForStep];
+	gAutoCycle++;
+	_skill = kind == EGTaskCount ? _count : kind == EGTaskSort ? _sort : kind == EGTaskMix ? _mix : _find;
+	CGFloat level = [_skill trialLevel];
+	if (_autoPlay) level = [self autoLevelFor:_skill kind:kind];
+	switch (kind) {
+	case EGTaskFind: _task = MakeFind(level); break;
+	case EGTaskCount: _task = MakeCount(level); break;
+	case EGTaskMix: _task = MakeMix(level); break;
+	case EGTaskSort:
+		if (_step == 0 || _autoPlay) _sortRule = ClampInt((int)floor(level - 0.5 + Rand01()), kSortColour2, kSortMax);
+		_task = MakeSort(_sortRule, level);
+		break;
+	}
 	_wrong = _fedCount = _sorted = _autoHomed = 0;
-	_reminded = _glowShown = _revealed = NO;
+	_reminded = _glowShown = _revealed = _hinted = NO;
+	_stepFed[0] = _stepFed[1] = NO;
 	_hintFish = nil;
 	[self layoutTask];
 	__weak EGFishScene *ws = self;
@@ -812,8 +1410,10 @@ static int gAutoCycle; // autoplay walks every level, one task each, across visi
 	[self removeActionForKey:@"reveal"];
 	[self removeActionForKey:@"revealSay"];
 	[self clearGlows];
-	int grade = (_glowShown || _autoHomed || _wrong >= 2) ? 0 : (_wrong || _reminded) ? 1 : 2;
-	if (!_task.review && _nScores < kMaxRound) _scores[_nScores++] = grade;
+	// Solo: right first time with no hint. Hinted: after a wrong try, a reminder, or the mix
+	// reveal. Missed: the answer was shown (the glow, or a fish swimming home by itself).
+	EGOutcome o = (_glowShown || _autoHomed) ? EGOutcomeMissed : (_wrong || _hinted) ? EGOutcomeHinted : EGOutcomeSolo;
+	[_skill record:o];
 
 	SKSpriteNode *pearl = _pearls[MIN(_step, kMaxRound - 1)];
 	pearl.alpha = 1;
@@ -826,23 +1426,8 @@ static int gAutoCycle; // autoplay walks every level, one task each, across visi
 	else [self schedule:@"task" after:1.6 run:^{ [ws nextTask]; }];
 }
 
-// Step up when at least 80% of the round was first try; step down when half needed the glow.
-- (void)adapt {
-	int first = 0, glow = 0;
-	for (int i = 0; i < _nScores; i++) {
-		first += _scores[i] == 2;
-		glow += _scores[i] == 0;
-	}
-	int old = _level;
-	if (_nScores && first * 5 >= _nScores * 4 && _level < kLevelMax) _level++;
-	else if (_nScores && glow * 2 >= _nScores && _level > kLevelColours) _level--;
-	_leveledUp = _level > old;
-	if (_level != old && !_autoPlay) [[NSUserDefaults standardUserDefaults] setInteger:_level forKey:kLevelKey];
-}
-
 - (void)endRound {
-	[self adapt];
-	[EGSound say:@"fish_round_done"];
+	[self speak:@"fish_round_done"];
 	[EGSound play:@"fish_chest"];
 	_chest.texture = [self chestTexture:YES];
 	[self bounce:_chest];
@@ -867,7 +1452,7 @@ static int gAutoCycle; // autoplay walks every level, one task each, across visi
 			[SKAction sequence:@[ [SKAction rotateToAngle:0.08 duration:0.7], [SKAction rotateToAngle:-0.08 duration:1.4],
 				[SKAction rotateToAngle:0.08 duration:1.4], [SKAction rotateToAngle:0 duration:0.7] ]] ]],
 		[SKAction hide] ]]];
-	[self say:@"hooray" after:2.6];
+	[self speak:@"hooray" after:2.6];
 	[self schedule:@"task" after:5.2 run:^{
 		EGFishScene *ss = ws;
 		if (!ss) return;
@@ -890,9 +1475,11 @@ static int gAutoCycle; // autoplay walks every level, one task each, across visi
 		CGFloat lane = lo + (hi - lo) * (i + 0.5) / MAX(1, _task.nFish);
 		[f removeAllActions];
 		[f.art removeAllActions];
-		[f.face removeAllActions];
+		[f.mouth removeAllActions];
+		f.mouth.hidden = YES;
 		f.glow.hidden = YES;
 		[f.glow removeAllActions];
+		if (use) FishTexture(look); // draw it now, while the old fish shrink
 		void (^configure)(void) = ^{
 			f.active = use;
 			f.hidden = !use;
@@ -901,7 +1488,6 @@ static int gAutoCycle; // autoplay walks every level, one task each, across visi
 			f.alpha = 1;
 			f.zPosition = 10;
 			f.art.zRotation = 0;
-			f.face.texture = FishTexture(@"closed");
 			if (!use) return;
 			[f setLook:look];
 			f.baseY = lane + EGRand(-10, 10);
@@ -935,7 +1521,8 @@ static int gAutoCycle; // autoplay walks every level, one task each, across visi
 		}
 		EGLook hl = _task.homes[h];
 		home.look = hl;
-		home.color = hl.color >= 0 ? ColorOf(hl.color) : EGRGB(255, 225, 205);
+		home.texture = ShellTexture(hl);
+		home.size = kShellTex;
 		home.position = CGPointMake(_task.nHomes == 3 ? xs3[h] : xs2[h], hl.size == EGSizeSmall ? 92 : 108);
 		home.hidden = NO;
 		CGFloat scale = hl.size == EGSizeBig ? 1.15 : hl.size == EGSizeSmall ? 0.7 : 1.0;
@@ -945,16 +1532,16 @@ static int gAutoCycle; // autoplay walks every level, one task each, across visi
 	}
 }
 
-- (EGLook)sampleTarget {
+- (EGLook)sampleTarget:(EGLook)want {
 	for (int i = 0; i < _task.nFish; i++)
-		if (Matches(_task.fish[i], _task.want)) return _task.fish[i];
+		if (Matches(_task.fish[i], want)) return _task.fish[i];
 	return _task.fish[0];
 }
 
 - (void)setIcon:(EGFish *)icon mystery:(BOOL)mystery look:(EGLook)look {
 	icon.hidden = NO;
 	if (mystery) {
-		[icon setLook:Look(cWhite, EGSizeNormal, EGPlain)];
+		[icon setLook:Look(cWhite, EGSizeNormal, EGPlain, -1)];
 		icon.alpha = 0.45;
 	} else {
 		[icon setLook:look];
@@ -962,32 +1549,38 @@ static int gAutoCycle; // autoplay walks every level, one task each, across visi
 	}
 }
 
-// The bubble starts with a pale "mystery fish": the words come first, and the picture is the
+// The step she is on: two-step prompts move to the second once the first fish is fed.
+- (int)currentStep {
+	return _task.nSteps == 2 && _stepFed[0] ? 1 : 0;
+}
+
+// The bubble starts with pale "mystery fish": the words come first, and the picture is the
 // first hint (or, when counting, fills in one fish per feed).
 - (void)showPrompt {
-	for (EGFish *icon in _icons) {
-		icon.hidden = YES;
-		icon.unit = _task.kind == EGTaskCount ? 0.26 : 0.55;
-	}
+	for (EGFish *icon in _icons) icon.hidden = YES;
 	_blobA.hidden = _blobB.hidden = YES;
 	_shellIcon.hidden = YES;
-	EGLook target = [self sampleTarget];
 	switch (_task.kind) {
 	case EGTaskFind:
-		[self setIcon:_icons[0] mystery:YES look:target];
-		_icons[0].position = CGPointZero;
-		break;
-	case EGTaskCount:
-		for (int i = 0; i < _task.need; i++) {
-			EGFish *icon = _icons[i];
-			[self setIcon:icon mystery:YES look:target];
-			icon.position = CGPointMake((i - (_task.need - 1) / 2.0) * 56, 0);
+		for (int s = 0; s < _task.nSteps; s++) {
+			EGFish *icon = _icons[s];
+			icon.unit = _task.nSteps == 2 ? 0.34 : 0.55;
+			[self setIcon:icon mystery:YES look:kAny];
+			icon.position = _task.nSteps == 2 ? CGPointMake(s ? 40 : -40, 0) : CGPointZero;
 		}
 		break;
+	case EGTaskCount: {
+		CGFloat gap = _task.need > 3 ? 42 : 56;
+		for (int i = 0; i < _task.need; i++) {
+			EGFish *icon = _icons[i];
+			icon.unit = _task.need > 3 ? 0.2 : 0.26;
+			[self setIcon:icon mystery:YES look:kAny];
+			icon.position = CGPointMake((i - (_task.need - 1) / 2.0) * gap, 0);
+		}
+		break;
+	}
 	case EGTaskSort:
 		_shellIcon.hidden = NO;
-		_shellIcon.color = EGRGB(255, 225, 205);
-		_shellIcon.colorBlendFactor = 1;
 		break;
 	case EGTaskMix: {
 		EGMix m = kMixes[_task.mix];
@@ -1008,23 +1601,21 @@ static int gAutoCycle; // autoplay walks every level, one task each, across visi
 	[self bounce:_prompt];
 	[EGSound play:@"bubble"];
 	_playing = YES;
-	[EGSound say:[self promptVoice]];
+	[self sayClips:[self promptClips]];
 	__weak EGFishScene *ws = self;
 	if (_task.kind == EGTaskMix) {
 		[self wiggle:_octopus];
-		[self schedule:@"reveal" after:[self wait:2.8] run:^{ [ws revealMix:YES]; }];
-		[self armIdle:9.8];
-	} else {
-		[self armIdle:_task.kind == EGTaskSort ? 10 : 7];
+		[self schedule:@"reveal" after:[self wait:_task.revealDelay] run:^{ [ws revealMix:YES hint:YES]; }];
 	}
+	[self armIdle:_task.hintDelay];
 }
 
-- (NSString *)promptVoice {
-	if (_task.kind == EGTaskMix && !_revealed) {
-		EGMix m = kMixes[_task.mix];
-		return [NSString stringWithFormat:@"fish_mix_%s_%s", kColors[m.a].name, kColors[m.b].name];
-	}
-	return [NSString stringWithUTF8String:_task.prompt];
+- (NSArray<NSString *> *)promptClips {
+	if (_task.kind == EGTaskMix && _revealed)
+		return @[ [NSString stringWithFormat:@"fish_made_%s", kColors[kMixes[_task.mix].result].name] ];
+	if (_task.nSteps == 2 && (_stepFed[0] || _stepFed[1]))
+		return @[ [NSString stringWithUTF8String:_task.clips[_stepFed[0] ? 1 : 0]] ];
+	return ClipArray(_task.clips, _task.nClips);
 }
 
 #pragma mark - Hints
@@ -1047,31 +1638,35 @@ static int gAutoCycle; // autoplay walks every level, one task each, across visi
 		return;
 	}
 	if (!_reminded) {
-		_reminded = YES;
+		_reminded = _hinted = YES;
 		[self revealPicture];
-	} else if (!_glowShown) {
+	} else {
 		_glowShown = YES;
 		[EGSound play:@"fish_glow"];
+		EGLook want = _task.want[[self currentStep]];
 		for (EGFish *f in _fish)
-			if (f.active && !f.fed && Matches(f.look, _task.want)) [self glow:f.glow];
+			if (f.active && !f.fed && Matches(f.look, want)) [self glow:f.glow];
 	}
 	[self bounce:_prompt];
-	[EGSound say:[self promptVoice]];
+	[self sayClips:[self promptClips]];
 }
 
 - (void)revealPicture {
-	EGLook target = [self sampleTarget];
 	if (_task.kind == EGTaskMix) {
-		[self revealMix:NO];
+		[self revealMix:NO hint:YES];
 		return;
 	}
 	if (_task.kind == EGTaskFind) {
-		[self setIcon:_icons[0] mystery:NO look:target];
-		[self bounce:_icons[0].art];
+		for (int s = 0; s < _task.nSteps; s++) {
+			if (_stepFed[s]) continue;
+			[self setIcon:_icons[s] mystery:NO look:[self sampleTarget:_task.want[s]]];
+			[self bounce:_icons[s].art];
+		}
 	} else if (_task.kind == EGTaskCount) {
-		for (int i = 0; i < _task.need; i++) {
+		EGLook target = [self sampleTarget:_task.want[0]];
+		for (int i = _fedCount; i < _task.need; i++) {
 			[self setIcon:_icons[i] mystery:NO look:target];
-			if (i >= _fedCount) _icons[i].alpha = 0.6;
+			_icons[i].alpha = 0.6;
 		}
 	}
 }
@@ -1106,24 +1701,20 @@ static int gAutoCycle; // autoplay walks every level, one task each, across visi
 	[h.glow runAction:[SKAction sequence:@[ [SKAction waitForDuration:2.5], [SKAction hide] ]] withKey:@"off"];
 }
 
-// What the voice says about a fish she tapped: the attribute that differs, said postnominally.
 - (NSString *)labelFor:(EGFish *)f want:(EGLook)want {
-	EGLook l = f.look;
-	if (want.color >= 0 && l.color != want.color) return [NSString stringWithFormat:@"fish_is_%s", kColors[l.color].name];
-	if (want.size >= 0 && l.size != want.size) return l.size == EGSizeBig ? @"fish_this_big" : @"fish_this_small";
-	if (want.pattern >= 0 && l.pattern != want.pattern) {
-		if (l.pattern == EGStripes) return @"fish_this_stripes";
-		if (l.pattern == EGSpots) return @"fish_this_spots";
-		return want.pattern == EGStripes ? @"fish_no_stripes" : @"fish_no_spots";
-	}
-	return [NSString stringWithFormat:@"fish_is_%s", kColors[l.color].name];
+	EGClip c;
+	LabelFor(f.look, want, c);
+	return [NSString stringWithUTF8String:c];
 }
 
 #pragma mark - Mixing
 
-- (void)revealMix:(BOOL)speak {
+// Shows the mixed colour. `hint` marks it as help (the timed reveal or a hint stage), not the
+// reveal that follows a right answer.
+- (void)revealMix:(BOOL)speak hint:(BOOL)hint {
 	if (_revealed || _task.kind != EGTaskMix) return;
 	_revealed = YES;
+	if (hint) _hinted = YES;
 	[self removeActionForKey:@"reveal"];
 	[EGSound play:@"fish_swirl"];
 	[self wiggle:_octopus];
@@ -1137,18 +1728,17 @@ static int gAutoCycle; // autoplay walks every level, one task each, across visi
 		[b runAction:[SKAction sequence:@[ [SKAction group:@[ spin, [SKAction scaleTo:0.5 duration:0.9] ]], [SKAction hide] ]]];
 	}
 	EGFish *icon = _icons[0];
-	EGLook result = Look(kMixes[_task.mix].result, EGSizeNormal, EGPlain);
+	icon.unit = 0.55;
 	[icon.art setScale:0];
-	[self setIcon:icon mystery:NO look:result];
+	[self setIcon:icon mystery:NO look:Look(kMixes[_task.mix].result, EGSizeNormal, EGPlain, -1)];
 	icon.position = CGPointZero;
 	SKAction *pop = [SKAction scaleTo:1 duration:0.3];
 	pop.timingMode = SKActionTimingEaseOut;
 	[icon.art runAction:[SKAction sequence:@[ [SKAction waitForDuration:0.9], pop ]]];
 	if (!speak) return;
 	__weak EGFishScene *ws = self;
-	[self schedule:@"revealSay" after:1.0 run:^{ [EGSound say:[ws promptVoice]]; }];
+	[self schedule:@"revealSay" after:1.0 run:^{ [ws sayClips:[ws promptClips]]; }];
 }
-
 #pragma mark - Update
 
 - (void)update:(NSTimeInterval)now {
@@ -1188,7 +1778,7 @@ static int gAutoCycle; // autoplay walks every level, one task each, across visi
 	if (EGDist(p, _prompt.position) < 90) {
 		[self bounce:_prompt];
 		[EGSound play:@"bubble"];
-		if (_playing) [EGSound say:[self promptVoice]];
+		if (_playing) [self sayClips:[self promptClips]];
 		return YES;
 	}
 	if (EGDist(p, _octopus.position) < 85) {
@@ -1260,9 +1850,9 @@ static int gAutoCycle; // autoplay walks every level, one task each, across visi
 			[self sendHome:f to:right];
 			return;
 		}
-		_reminded = YES;
+		_reminded = _hinted = YES;
 		[self wiggle:f.art];
-		[EGSound say:[self sortLabel:f]];
+		[self sayClips:[self sortLabel:f]];
 		[self glowHomeBriefly:right];
 		return;
 	}
@@ -1281,7 +1871,7 @@ static int gAutoCycle; // autoplay walks every level, one task each, across visi
 		_wrong++;
 		[self wiggle:f.art];
 		[EGSound play:@"bloop"];
-		[EGSound say:[self sortLabel:f]];
+		[self sayClips:[self sortLabel:f]];
 		[self glowHomeBriefly:right];
 		f.homing = YES;
 		SKAction *back = [SKAction moveTo:CGPointMake(f.position.x, f.baseY) duration:0.6];
@@ -1295,43 +1885,66 @@ static int gAutoCycle; // autoplay walks every level, one task each, across visi
 
 #pragma mark - Feeding
 
+// Which unfed step this fish answers (the current step first), or -1.
+- (int)stepFor:(EGFish *)f {
+	if (f.fed) return -1;
+	int cur = [self currentStep];
+	if (Matches(f.look, _task.want[cur])) return cur;
+	for (int s = 0; s < _task.nSteps; s++)
+		if (!_stepFed[s] && Matches(f.look, _task.want[s])) return s;
+	return -1;
+}
+
 - (void)tapFish:(EGFish *)f {
 	if (!_playing) {
 		[self munch:f];
 		return;
 	}
-	BOOL match = Matches(f.look, _task.want);
-	if (_task.kind == EGTaskCount && match && f.fed) {
+	if (f.fed) { // counted already, or the first fish of a two-step prompt
 		[self wiggle:f.art];
 		[EGSound play:@"bubble" volume:0.6];
-		[EGSound say:@"fish_full"];
+		[self speak:@"fish_full"];
 		return;
 	}
+	int step = [self stepFor:f];
 	[self munch:f];
-	if (!match) {
+	if (step < 0) {
 		[self wrongTap:f];
 		return;
 	}
 	[EGSound play:@"chime5"];
 	[self burstAt:f.position color:ColorOf(f.look.color) count:10];
+	[f.glow removeAllActions];
+	f.glow.hidden = YES;
 	if (_task.kind == EGTaskCount) {
 		f.fed = YES;
-		[f.glow removeAllActions];
-		f.glow.hidden = YES;
 		EGFish *icon = _icons[_fedCount];
 		[self setIcon:icon mystery:NO look:f.look];
 		[self bounce:icon.art];
 		_fedCount++;
-		NSArray *numbers = @[ @"snow_1", @"snow_2", @"snow_3" ];
-		[EGSound say:numbers[MIN(_fedCount, 3) - 1]];
-		[self armIdle:7];
+		[self speak:[NSString stringWithFormat:@"snow_%d", MIN(_fedCount, 4)]];
+		[self armIdle:_task.hintDelay];
 		if (_fedCount < _task.need) return;
+	} else if (_task.nSteps == 2 && !(_stepFed[0] || _stepFed[1])) {
+		// First of two. Out of order still counts, but not as a clean solo answer.
+		if (step != [self currentStep]) _hinted = YES;
+		_stepFed[step] = YES;
+		f.fed = YES;
+		[self setIcon:_icons[step] mystery:NO look:f.look];
+		[self bounce:_icons[step].art];
+		[f.art runAction:[SKAction rotateByAngle:M_PI * 2 duration:0.7]];
+		f.boost = 1.5;
+		__weak EGFishScene *ws = self;
+		[self schedule:@"voiceDelay" after:0.6 run:^{ [ws sayClips:[ws promptClips]]; }];
+		[self armIdle:_task.hintDelay];
+		return;
 	} else {
-		if (_task.kind == EGTaskMix) [self revealMix:NO];
-		// Single-colour tasks hear the colour again, postnominally; combined ones get praise.
-		BOOL colourOnly = _task.want.size < 0 && _task.want.pattern < 0;
+		if (_task.kind == EGTaskMix) [self revealMix:NO hint:NO];
+		// Say the colour (or the pattern colour) again postnominally; other prompts get praise.
+		EGLook want = _task.want[step];
+		BOOL label = _task.nSteps == 1 && ((want.size < 0 && want.pattern < 0) || want.pcolor >= 0);
 		NSArray *praise = @[ @"yum", @"yay", @"great_job", @"thank_you", @"wow" ];
-		[EGSound say:colourOnly ? [self labelFor:f want:_task.want] : praise[RandInt((int)praise.count)]];
+		[self speak:label ? [self labelFor:f want:want] : praise[RandInt((int)praise.count)]];
 	}
 	[f.art runAction:[SKAction rotateByAngle:M_PI * 2 duration:0.7]];
 	f.boost = 1.5;
@@ -1341,12 +1954,13 @@ static int gAutoCycle; // autoplay walks every level, one task each, across visi
 
 - (void)wrongTap:(EGFish *)f {
 	_wrong++;
-	[EGSound say:[self labelFor:f want:_task.want]];
+	[self removeActionForKey:@"voiceDelay"];
+	[self speak:[self labelFor:f want:_task.want[[self currentStep]]]];
 	[self removeActionForKey:@"idle"];
 	// The next hint stage comes after the label; the stage repeats the prompt.
 	if (_task.kind == EGTaskMix && !_revealed) {
 		__weak EGFishScene *ws = self;
-		[self schedule:@"reveal" after:1.5 run:^{ [ws revealMix:YES]; }];
+		[self schedule:@"reveal" after:1.5 run:^{ [ws revealMix:YES hint:YES]; }];
 		[self armIdle:9];
 		return;
 	}
@@ -1355,9 +1969,7 @@ static int gAutoCycle; // autoplay walks every level, one task each, across visi
 
 - (void)munch:(EGFish *)f {
 	[EGSound play:@"munch"];
-	SKTexture *open = FishTexture(@"open"), *closed = FishTexture(@"closed");
-	[f.face removeActionForKey:@"chomp"];
-	[f.face runAction:[SKAction animateWithTextures:@[ open, closed, open, closed ] timePerFrame:0.14] withKey:@"chomp"];
+	[f chomp];
 	[self wiggle:f.art];
 	f.boost = MAX(f.boost, 1.0);
 	for (int i = 0; i < 3; i++) {
@@ -1403,9 +2015,9 @@ static int gAutoCycle; // autoplay walks every level, one task each, across visi
 	return _homes[0];
 }
 
-- (NSString *)sortLabel:(EGFish *)f {
-	if (_task.level == kLevelSortSize) return f.look.size == EGSizeBig ? @"fish_this_big" : @"fish_this_small";
-	return [NSString stringWithFormat:@"fish_is_%s", kColors[f.look.color].name];
+- (NSArray<NSString *> *)sortLabel:(EGFish *)f {
+	EGClip clips[2];
+	return ClipArray(clips, SortLabel(f.look, _task.rung, clips));
 }
 
 - (void)sendHome:(EGFish *)f to:(EGHome *)h {
@@ -1413,7 +2025,7 @@ static int gAutoCycle; // autoplay walks every level, one task each, across visi
 	f.homing = YES;
 	[f removeAllActions];
 	[EGSound play:@"fish_home"];
-	[EGSound say:[self sortLabel:f]];
+	[self sayClips:[self sortLabel:f]];
 	[self burstAt:h.position color:ColorOf(f.look.color) count:8];
 	SKAction *swim = [SKAction moveTo:CGPointMake(h.position.x, h.position.y + 25) duration:0.5];
 	swim.timingMode = SKActionTimingEaseInEaseOut;
@@ -1432,7 +2044,7 @@ static int gAutoCycle; // autoplay walks every level, one task each, across visi
 		[self armIdle:10];
 		return;
 	}
-	[self say:@"fish_all_home" after:1.1];
+	[self speak:@"fish_all_home" after:1.1];
 	[self bounce:_octopus];
 	[self taskDone];
 }
@@ -1448,8 +2060,8 @@ static int gAutoCycle; // autoplay walks every level, one task each, across visi
 	if (!f) return;
 	if (f != _hintFish || !_reminded) {
 		_hintFish = f;
-		_reminded = YES;
-		[EGSound say:@"fish_drag_hint"];
+		_reminded = _hinted = YES;
+		[self speak:@"fish_drag_hint"];
 		[EGSound play:@"fish_glow"];
 		[self glow:f.glow];
 		[self glow:[self homeFor:f].glow];
@@ -1473,7 +2085,7 @@ static int gAutoCycle; // autoplay walks every level, one task each, across visi
 	NSMutableArray<EGFish *> *right = [NSMutableArray array], *wrong = [NSMutableArray array];
 	for (EGFish *f in _fish) {
 		if (!f.active || f.homing) continue;
-		BOOL m = _task.kind == EGTaskSort || (Matches(f.look, _task.want) && !f.fed);
+		BOOL m = _task.kind == EGTaskSort || [self stepFor:f] >= 0;
 		[(m ? right : wrong) addObject:f];
 	}
 	if (!_playing || _task.kind != EGTaskSort) {
