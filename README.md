@@ -26,10 +26,15 @@ native Objective-C with UIKit and SpriteKit, built on Linux with Theos and insta
   clean rounds and back down after hard ones. A wrong drop floats home while the right spot
   glows, and after two misses a star shows the way. Design notes and sources are in
   `docs/design/harbor.md`.
-- **Animal Sounds**: animals peek out from bushes under the trees. Tap a tree and its animal
-  jumps out and says its sound.
+- **Animal Sounds**: early letters. Each tree has an uppercase letter sign and hides an animal
+  whose name starts with that letter. "Find the letter C!" Tap the right tree and the cow jumps
+  out: "C! C is for cow!" A wrong tree's animal names its own letter, and then the right tree
+  glows. Higher levels add first-sound trials ("Which animal starts with D?", "What does pig
+  start with?") and rhyme trials. The game starts with E, for Ember. Levels adapt, and weak
+  letters come back more often. Progress is saved under the `eg.animals.*` defaults keys. See
+  `docs/design/animals.md`.
 
-The games have no text, no timers, and no fail states. Touch targets are 120 pt or larger.
+The games have no words to read (Animal Sounds shows single letters), no timers, and no fail states. Touch targets are 120 pt or larger.
 All art is drawn in code and rendered once into textures. Sound effects are synthesized,
 and the spoken prompts come from Kokoro TTS. No network access is used.
 
@@ -142,7 +147,12 @@ Sources/EGMenuScene.m       home menu; the games list lives here
 Sources/EG*Scene.m          one file per game
 Resources/Sounds/           generated WAVs (committed)
 tools/gen_sounds.py         synthesizes sfx_*.wav       (uv run tools/gen_sounds.py)
+<<<<<<< HEAD
 tools/gen_voice.sh          offline TTS for vo_*.wav    (./tools/gen_voice.sh; lines in tools/voice/)
+=======
+tools/sounds_animals.py     sfx_animals_*.wav (calls)   (uv run tools/sounds_animals.py)
+tools/gen_voice.sh          Piper TTS for vo_*.wav      (./tools/gen_voice.sh)
+>>>>>>> worktree-agent-ad3338e84568479c5
 tools/gen_icons.py          app icons and launch image  (uv run tools/gen_icons.py)
 ```
 
