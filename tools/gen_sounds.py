@@ -57,14 +57,11 @@ def lowpass(sig, cutoff):
 
 
 def mix(*parts):
-    n = max(len(p) for _, p in parts)
+    n = max(int(o * SR) + len(p) for o, p in parts)
     out = np.zeros(n)
     for offset, p in parts:
         o = int(offset * SR)
-        end = min(n, o + len(p))
-        if o >= n:
-            continue
-        out[o:end] += p[: end - o]
+        out[o:o + len(p)] += p
     return out
 
 
