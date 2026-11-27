@@ -26,15 +26,15 @@ native Objective-C with UIKit and SpriteKit, built on Linux with Theos and insta
   clean rounds and back down after hard ones. A wrong drop floats home while the right spot
   glows, and after two misses a star shows the way. Design notes and sources are in
   `docs/design/harbor.md`.
-- **Animal Sounds**: early letters. Each tree has an uppercase letter sign and hides an animal
-  whose name starts with that letter. "Find the letter C!" Tap the right tree and the cow jumps
-  out: "C! C is for cow!" A wrong tree's animal names its own letter, and then the right tree
-  glows. Higher levels add first-sound trials ("Which animal starts with D?", "What does pig
-  start with?") and rhyme trials. The game starts with E, for Ember. Levels adapt, and weak
-  letters come back more often. Progress is saved under the `eg.animals.*` defaults keys. See
-  `docs/design/animals.md`.
+- **Ember's Letters** (was Animal Sounds): uppercase letters, her name, and first sounds, in five
+  short activities that take turns, three to a round. Spell E-M-B-E-R by putting ice-block
+  letters on a sled. Find the lettered tree and its animal pops out ("C! C is for cow!"). Pop
+  every B balloon. Feed a hungry pig the letter it starts with. Match mittens on a line, B to B
+  and later B to little b. Wrong picks are named kindly ("That one is D.") and the right answer
+  glows. Each activity has its own `EGSkill` (`eg.skill.letters.*`), and weak letters come back
+  more often (`eg.letters.*`). E always adds "E, like Ember!". See `docs/design/animals.md`.
 
-The games have no words to read (Animal Sounds shows single letters), no timers, and no fail states. Touch targets are 120 pt or larger.
+The games have no words to read (Ember's Letters shows single letters), no timers, and no fail states. Touch targets are 120 pt or larger.
 All art is drawn in code and rendered once into textures. Sound effects are synthesized,
 and the spoken prompts come from Kokoro TTS. No network access is used.
 
