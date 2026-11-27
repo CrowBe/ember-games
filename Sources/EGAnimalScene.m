@@ -1,76 +1,72 @@
 #import "EGAnimalScene.h"
+#import "EGLetterArt.h"
+#import "EGSkill.h"
 
-// Animal Sounds: early literacy with animal friends. Each tree carries a letter sign and hides
-// an animal whose name starts with that letter. A voice asks for a letter ("Find the letter
-// C!"); tapping the right tree pops out the cow: "C! C is for cow!". Wrong taps pop out a
-// happy animal that names its own letter, then the right tree glows. Higher levels add
-// first-sound ("Which animal starts with D?", "What does pig start with?") and rhyme trials.
-// Difficulty adapts and per-letter progress persists (see docs/design/animals.md).
+// Ember's Letters: uppercase letter names, whole words, her name, and first sounds, played as
+// five short activities that take turns. A round is three activities, and each one earns a star:
+//   Sled      spell E-M-B-E-R by putting ice-block letters on a sled (letters.name)
+//   Trees     "Find the letter C!" and the cow pops out of that tree (letters.find)
+//   Balloons  "Pop the B balloons!" while letter balloons float up (letters.pop)
+//   Feed      "What does pig start with?" and feed the pig the P cookie (letters.firstsound)
+//   Mittens   match a mitten on the line: B to B, and later B to b (letters.match)
+// Each activity has its own EGSkill for difficulty. Which letters she knows is tracked here,
+// per letter, so weak letters come back more often. See docs/design/animals.md.
 
-typedef NS_ENUM(int, EGAnimal) {
-	EGCat, EGDog, EGCow, EGPig, EGDuck, EGOwl, EGBear, EGElephant, EGFrog, EGHorse,
-	EGMouse, EGPenguin, EGSheep, EGSeal, EGWhale, EGAnimalCount
-};
+typedef NS_ENUM(int, EGAct) { EGActSled, EGActTrees, EGActBalloons, EGActFeed, EGActMittens, EGActCount };
 
-typedef struct {
-	const char *name;  // suffix of its voice lines and sfx_animals_<name>
-	char letter;       // uppercase first letter
-	BOOL clearStart;   // starts with the letter's usual sound (usable for first-sound trials)
-	const char *rhyme; // rhyming word for rhyme trials, or NULL
-} EGAnimalInfo;
-
-static const EGAnimalInfo kAnimals[EGAnimalCount] = {
-	{"cat", 'C', YES, "hat"}, {"dog", 'D', YES, NULL}, {"cow", 'C', YES, NULL},
-	{"pig", 'P', YES, "wig"}, {"duck", 'D', YES, "truck"}, {"owl", 'O', NO, NULL},
-	{"bear", 'B', YES, "chair"}, {"elephant", 'E', YES, NULL}, {"frog", 'F', YES, NULL},
-	{"horse", 'H', YES, NULL}, {"mouse", 'M', YES, "house"}, {"penguin", 'P', YES, NULL},
-	{"sheep", 'S', YES, "jeep"}, {"seal", 'S', YES, "wheel"}, {"whale", 'W', YES, "tail"},
-};
-
-// Introduction order: her name letter first, then distinct shapes; O last (owl's O isn't /o/).
-static const char kLetterOrder[] = "ECDPBSMWFHO";
-enum { kLetterCount = 11, kMaxSpots = 4 };
-static const int kStartLetters = 4;
-static const int kMaxBox = 4;
-
-typedef NS_ENUM(int, EGMode) { EGFindLetter, EGWhichAnimal, EGStartsWith, EGRhyme, EGModeCount };
-
-typedef struct {
-	int choices;
-	CGFloat hintDelay;  // seconds after the prompt before the hint; 0 = hint at once
-	BOOL lookAlikes;    // allow a visually confusable distractor (E/F, P/B, ...)
-	int weights[EGModeCount];
-} EGLevel;
-
-static const EGLevel kLevels[] = {
-	{2, 0, NO, {1, 0, 0, 0}},
-	{3, 4, NO, {1, 0, 0, 0}},
-	{4, 6, YES, {1, 0, 0, 0}},
-	{3, 6, YES, {1, 1, 0, 0}},
-	{4, 6, YES, {1, 1, 2, 0}},
-	{4, 7, YES, {2, 1, 3, 2}},
-};
-static const int kLevelCount = 6, kDefaultLevel = 2; // levels are 1-based
-static const int kRoundTrials = 8;
-
-static NSString *const kLevelKey = @"eg.animals.level";
-static NSString *const kBoxesKey = @"eg.animals.letterBoxes";
-static NSString *const kIntroducedKey = @"eg.animals.introduced";
-static NSString *const kRoundsKey = @"eg.animals.rounds";
+// Letters come in this order: her name letters first, then clear shapes; O last because owl
+// does not start with the O sound.
+static const char kLetterOrder[] = "EMBCRDSPWHFO";
+static const char kName[] = "EMBER";
+enum { kLetterCount = 12, kMaxSpots = 4, kMaxChoices = 6, kMaxBalloons = 9, kSeats = 5, kParade = 5, kSlots = 3 };
+static const int kStartLetters = 4, kMaxBox = 4, kActsPerRound = 3;
+static NSString *const kBoxesKey = @"eg.letters.boxes";
+static NSString *const kKnownKey = @"eg.letters.known";
 
 static const CGFloat kHiddenY = -10, kPeekY = 95, kPopY = 175, kTreeY = 100, kSignY = 345;
-static const CGSize kAnimalSize = {170, 200};
+static const CGPoint kFeederAt = {290, 130};
+static const CGPoint kMouth = {290, 262};
+static const CGFloat kFeederScale = 1.45;
+static const CGFloat kLineY = 676, kMittenScale = 0.8;
+static const CGFloat kSlotX[kSlots] = {330, 590, 850};
+static const CGPoint kSledAt = {512, 380};
+static const CGFloat kSeatY = 102;
+
+static CGFloat Clamp(CGFloat v, CGFloat lo, CGFloat hi) { return MAX(lo, MIN(hi, v)); }
+
+// Rounds up with a probability equal to the fraction, so a small level change makes a small
+// change in the average number of choices instead of a jump.
+static int StochRound(CGFloat x) {
+	int f = (int)floor(x);
+	return f + (EGRand(0, 1) < x - f ? 1 : 0);
+}
+
+// Seconds after the prompt before the right answer glows. Below 1.8 it glows at once (errorless).
+static CGFloat HintDelay(CGFloat L) { return L < 1.8 ? 0 : Clamp(1.5 + L * 0.7, 3, 8.5); }
+// Chance that a choice set includes a look-alike letter (E/F, P/B, M/W).
+static CGFloat LookAlikeChance(CGFloat L) { return Clamp((L - 2.5) / 6, 0, 0.75); }
 
 static const char *LookAlikes(char c) {
 	switch (c) {
 		case 'E': return "FB"; case 'F': return "EH"; case 'C': return "O"; case 'O': return "CD";
-		case 'D': return "OB"; case 'P': return "B"; case 'B': return "PD"; case 'M': return "WH";
-		case 'W': return "M"; case 'H': return "M"; default: return "";
+		case 'D': return "OBP"; case 'P': return "BR"; case 'B': return "PRD"; case 'R': return "PB";
+		case 'M': return "WH"; case 'W': return "M"; case 'H': return "M"; default: return "";
 	}
 }
 
+// Look-alikes among lowercase forms (b d p, m w, c e o), named by their capitals.
+static const char *LowerLookAlikes(char c) {
+	switch (c) {
+		case 'B': return "DP"; case 'D': return "BP"; case 'P': return "BD"; case 'M': return "W";
+		case 'W': return "M"; case 'E': return "CO"; case 'C': return "OE"; case 'O': return "CE";
+		case 'H': return "B"; default: return "";
+	}
+}
+
+static BOOL IsNameLetter(char c) { return c && strchr("EMBR", c) != NULL; }
+
 static NSString *Line(NSString *kind, EGAnimal a) {
-	return [NSString stringWithFormat:@"animals_%@_%s", kind, kAnimals[a].name];
+	return [NSString stringWithFormat:@"animals_%@_%s", kind, EGAnimalName(a)];
 }
 
 static NSString *LetterLine(NSString *kind, char c) {
@@ -81,7 +77,7 @@ static NSString *LetterKey(char c) { return [NSString stringWithFormat:@"%c", c]
 
 static BOOL HasClearAnimal(char c) {
 	for (int a = 0; a < EGAnimalCount; a++)
-		if (kAnimals[a].letter == c && kAnimals[a].clearStart) return YES;
+		if (EGAnimalLetter(a) == c && EGAnimalClearStart(a)) return YES;
 	return NO;
 }
 
@@ -90,9 +86,9 @@ static EGAnimal RandomAnimalFor(char c, BOOL clearOnly, int avoid) {
 	int n = 0;
 	for (int pass = 0; pass < 2 && n == 0; pass++)
 		for (int a = 0; a < EGAnimalCount; a++)
-			if (kAnimals[a].letter == c && (!clearOnly || kAnimals[a].clearStart) && (pass == 1 || a != avoid))
+			if (EGAnimalLetter(a) == c && (!clearOnly || EGAnimalClearStart(a)) && (pass == 1 || a != avoid))
 				list[n++] = (EGAnimal)a;
-	return n ? list[arc4random_uniform(n)] : EGCat;
+	return n ? list[arc4random_uniform(n)] : EGElephant;
 }
 
 static int WeightedPick(const double *w, int n) {
@@ -149,605 +145,437 @@ static NSTimeInterval VoiceDuration(NSString *name) {
 
 typedef NS_ENUM(int, EGSpotState) { EGHidden, EGPeeking, EGPopped };
 
-@interface EGSpot : NSObject
+// One tree in the Trees activity.
+@interface EGLtrSpot : NSObject
 @property (nonatomic, strong) SKSpriteNode *tree, *sign, *glyph, *animal, *bush, *glow;
 @property (nonatomic) EGAnimal kind;
-@property (nonatomic) char letter; // 0 = no sign
+@property (nonatomic) char letter;
 @property (nonatomic) EGSpotState state;
 @property (nonatomic) BOOL active;
 @end
-@implementation EGSpot
+@implementation EGLtrSpot
 @end
 
-static int sAutoLevelCursor; // autoplay cycles levels across visits
+// A sprite carrying one letter: balloon, cookie, mitten, ice block or sled seat.
+@interface EGLtrPiece : NSObject
+@property (nonatomic, strong) SKSpriteNode *sprite, *glyph, *glow;
+@property (nonatomic) char letter;
+@property (nonatomic) BOOL lower;
+@property (nonatomic) CGPoint home;
+@property (nonatomic) CGFloat scale;
+@end
+@implementation EGLtrPiece
+@end
 
 @implementation EGAnimalScene {
-	NSMutableArray<EGSpot *> *_spots;
-	int _activeCount;
-	CGFloat _spacing;
-	SKSpriteNode *_sky, *_skyGlyph, *_skyAnimal;
+	BOOL _auto;
+	SKSpriteNode *_meadow, *_snow;
+	NSArray<SKNode *> *_layers;
+	NSArray<SKSpriteNode *> *_stars;
+	NSArray<SKSpriteNode *> *_parade;
+	NSMutableArray<NSNumber *> *_met;
 
-	// Progress (persisted).
-	int _level, _introduced, _rounds;
+	// Which letters she knows (persisted): a Leitner box 0..4 per letter.
 	NSMutableDictionary<NSString *, NSNumber *> *_boxes;
-	// Recent outcomes at this level: 1 unaided success, 0 helped, -1 had a wrong tap.
-	NSMutableArray<NSNumber *> *_history;
-	BOOL _announceUp;
+	NSMutableString *_known;
+	char _pendingNew, _lastLetter;
+	int _lastAnimal;
+	NSArray<EGSkill *> *_skills;
+
+	// Round: three activities from a rotating deck.
+	EGAct _plan[kActsPerRound], _deck[EGActCount], _lastPlanned;
+	int _deckPos, _actIndex, _rounds;
+	EGAct _act;
+	int _trial, _trialsInAct;
 
 	// Current trial.
-	EGMode _mode;
-	int _target;           // spot index of the right answer
-	char _targetLetter;    // 0 for rhyme trials
-	EGAnimal _targetAnimal;
-	char _lastLetter;
-	EGAnimal _lastRhyme;
-	BOOL _newLetter, _accepting, _hinted, _wrong, _wrongLock, _celebrating;
-	int _wrongTaps, _reprompts, _trial, _roundLen;
+	EGSkill *_skill;
+	CGFloat _level;
+	BOOL _scored, _lowerTrial;
+	char _target;
+	int _wrong, _reprompts;
+	BOOL _hintShown, _accepting, _lock, _autoWrongDone;
 	CGFloat _hintDelay, _sincePrompt, _idle;
+	NSArray<NSString *> *_prompt;
 
-	BOOL _autoMode, _autoWrongDone;
-	// The trial being set up (signs/animals appear after the previous ones fold away).
-	char _letters[kMaxSpots];
-	EGAnimal _kinds[kMaxSpots];
-	int _count;
+	// Trees.
+	NSMutableArray<EGLtrSpot *> *_spots;
+	int _spotCount, _targetSpot;
+	CGFloat _spacing;
+	char _treeLetters[kMaxSpots];
+	EGAnimal _treeKinds[kMaxSpots];
+	BOOL _treeIntro;
+
+	// Balloons.
+	NSMutableArray<EGLtrPiece *> *_balloons;
+	int _balloonCount, _popsLeft, _decoyCount;
+	CGFloat _balloonSpeed, _balloonScale, _clock;
+	CGFloat _laneX[kMaxBalloons], _speed[kMaxBalloons], _phase[kMaxBalloons];
+	BOOL _live[kMaxBalloons];
+	char _decoys[kMaxChoices + 1];
+
+	// Choice activities (cookies, mittens, ice blocks).
+	NSMutableArray<EGLtrPiece *> *_cookies, *_mittens, *_blocks, *_hangers, *_pairs, *_seats;
+	NSArray<EGLtrPiece *> *_choices;
+	int _choiceCount, _correct, _slot, _seat;
+	SKSpriteNode *_feeder;
+	EGAnimal _feedAnimal;
+	SKNode *_sled;
+
+	// Dragging a choice.
+	EGLtrPiece *_drag;
+	UITouch *_dragTouch;
+	CGPoint _dragStart, _dragOffset;
+	BOOL _dragMoved;
 }
 
-+ (NSString *)menuVoice { return @"menu_animals"; }
++ (NSString *)menuVoice { return @"animals_menu"; }
 
-#pragma mark - Art
-
-+ (void)drawAnimal:(EGAnimal)a in:(CGRect)r {
-	CGFloat x = r.origin.x, y = r.origin.y, w = r.size.width, h = r.size.height;
-	CGFloat cx = x + w / 2, headR = w * 0.41, headY = y + h * 0.4;
-	UIColor *fur, *belly;
-	switch (a) {
-		case EGCat: fur = EGRGB(255, 165, 70); belly = EGRGB(255, 225, 180); break;
-		case EGDog: fur = EGRGB(175, 120, 75); belly = EGRGB(235, 205, 165); break;
-		case EGCow: fur = EGRGB(250, 250, 250); belly = EGRGB(255, 190, 200); break;
-		case EGPig: fur = EGRGB(255, 175, 195); belly = EGRGB(255, 140, 170); break;
-		case EGDuck: fur = EGRGB(255, 225, 60); belly = EGRGB(255, 240, 150); break;
-		case EGBear: fur = EGRGB(160, 105, 65); belly = EGRGB(230, 195, 150); break;
-		case EGElephant: fur = EGRGB(170, 180, 210); belly = EGRGB(205, 212, 232); break;
-		case EGFrog: fur = EGRGB(110, 200, 80); belly = EGRGB(205, 240, 150); break;
-		case EGHorse: fur = EGRGB(200, 130, 75); belly = EGRGB(240, 205, 165); break;
-		case EGMouse: fur = EGRGB(185, 185, 200); belly = EGRGB(232, 232, 242); break;
-		case EGPenguin: fur = EGRGB(50, 58, 82); belly = EGRGB(255, 255, 255); break;
-		case EGSheep: fur = EGRGB(252, 250, 242); belly = EGRGB(255, 255, 255); break;
-		case EGSeal: fur = EGRGB(150, 162, 182); belly = EGRGB(212, 218, 232); break;
-		case EGWhale: fur = EGRGB(80, 145, 225); belly = EGRGB(190, 222, 252); break;
-		default: fur = EGRGB(150, 105, 70); belly = EGRGB(230, 200, 160); break;
-	}
-	// Body + belly.
-	[EGArt fillEllipse:CGRectMake(cx - w * 0.36, y + h * 0.66, w * 0.72, h * 0.34) color:fur];
-	if (a == EGSheep)
-		for (int i = 0; i < 5; i++)
-			[EGArt fillEllipse:CGRectMake(cx - w * 0.4 + i * w * 0.16, y + h * 0.64 + (i % 2) * 8, w * 0.2, w * 0.2) color:fur];
-	if (a == EGSeal)
-		for (int s = -1; s <= 1; s += 2)
-			[EGArt fillEllipse:CGRectMake(cx + s * w * 0.33 - 16, y + h * 0.72, 32, 48) color:EGRGB(125, 138, 160)];
-	[EGArt fillEllipse:CGRectMake(cx - w * 0.2, y + h * 0.72, w * 0.4, h * 0.26) color:belly];
-	if (a == EGPenguin)
-		for (int s = -1; s <= 1; s += 2)
-			[EGArt fillEllipse:CGRectMake(cx + s * 24 - 18, y + h - 14, 36, 14) color:EGRGB(255, 150, 40)];
-
-	// Ears and things behind the head.
-	[fur setFill];
-	switch (a) {
-		case EGCat: case EGPig: case EGOwl:
-			for (int s = -1; s <= 1; s += 2) {
-				UIBezierPath *ear = [UIBezierPath bezierPath];
-				[ear moveToPoint:CGPointMake(cx + s * headR * 0.85, headY - headR * 0.2)];
-				[ear addLineToPoint:CGPointMake(cx + s * headR * 0.8, headY - headR * 1.25)];
-				[ear addLineToPoint:CGPointMake(cx + s * headR * 0.15, headY - headR * 0.8)];
-				[ear closePath];
-				[ear fill];
-			}
-			break;
-		case EGHorse:
-			for (int s = -1; s <= 1; s += 2) {
-				UIBezierPath *ear = [UIBezierPath bezierPath];
-				[ear moveToPoint:CGPointMake(cx + s * headR * 0.7, headY - headR * 0.55)];
-				[ear addLineToPoint:CGPointMake(cx + s * headR * 0.62, headY - headR * 1.25)];
-				[ear addLineToPoint:CGPointMake(cx + s * headR * 0.28, headY - headR * 0.82)];
-				[ear closePath];
-				[ear fill];
-			}
-			break;
-		case EGDog:
-			for (int s = -1; s <= 1; s += 2)
-				[EGArt fillEllipse:CGRectMake(cx + s * headR * 0.95 - headR * 0.3, headY - headR * 0.6, headR * 0.6, headR * 1.3) color:EGRGB(120, 80, 50)];
-			break;
-		case EGCow:
-			[EGRGB(240, 220, 170) setFill];
-			for (int s = -1; s <= 1; s += 2) {
-				UIBezierPath *horn = [UIBezierPath bezierPath];
-				[horn moveToPoint:CGPointMake(cx + s * headR * 0.35, headY - headR * 0.8)];
-				[horn addQuadCurveToPoint:CGPointMake(cx + s * headR * 0.85, headY - headR * 1.3) controlPoint:CGPointMake(cx + s * headR * 0.8, headY - headR * 0.9)];
-				[horn addLineToPoint:CGPointMake(cx + s * headR * 0.6, headY - headR * 0.7)];
-				[horn closePath];
-				[horn fill];
-			}
-			for (int s = -1; s <= 1; s += 2)
-				[EGArt fillEllipse:CGRectMake(cx + s * headR * 1.05 - headR * 0.3, headY - headR * 0.45, headR * 0.6, headR * 0.35) color:fur];
-			break;
-		case EGBear:
-			for (int s = -1; s <= 1; s += 2) {
-				CGPoint e = CGPointMake(cx + s * headR * 0.72, headY - headR * 0.78);
-				CGFloat er = headR * 0.32;
-				[EGArt fillEllipse:CGRectMake(e.x - er, e.y - er, er * 2, er * 2) color:fur];
-				[EGArt fillEllipse:CGRectMake(e.x - er * 0.55, e.y - er * 0.55, er * 1.1, er * 1.1) color:EGRGB(225, 165, 135)];
-			}
-			break;
-		case EGMouse:
-			for (int s = -1; s <= 1; s += 2) {
-				CGPoint e = CGPointMake(cx + s * headR * 0.82, headY - headR * 0.72);
-				CGFloat er = headR * 0.5;
-				[EGArt fillEllipse:CGRectMake(e.x - er, e.y - er, er * 2, er * 2) color:fur];
-				[EGArt fillEllipse:CGRectMake(e.x - er * 0.62, e.y - er * 0.62, er * 1.24, er * 1.24) color:EGRGB(255, 175, 195)];
-			}
-			break;
-		case EGElephant:
-			for (int s = -1; s <= 1; s += 2) {
-				CGRect ear = CGRectMake(cx + s * headR * 0.75 - headR * 0.47, headY - headR * 0.65, headR * 0.94, headR * 1.3);
-				[EGArt fillEllipse:ear color:EGRGB(150, 160, 195)];
-				[EGArt fillEllipse:CGRectInset(ear, headR * 0.15, headR * 0.18) color:EGRGB(238, 182, 198)];
-			}
-			break;
-		case EGFrog:
-			for (int s = -1; s <= 1; s += 2) {
-				CGFloat er = headR * 0.38;
-				[EGArt fillEllipse:CGRectMake(cx + s * headR * 0.48 - er, headY - headR * 0.72 - er, er * 2, er * 2) color:fur];
-			}
-			break;
-		case EGSheep:
-			for (int s = -1; s <= 1; s += 2)
-				[EGArt fillEllipse:CGRectMake(cx + s * headR * 0.9 - headR * 0.3, headY - headR * 0.25, headR * 0.6, headR * 0.32) color:EGRGB(225, 190, 165)];
-			break;
-		default: break;
-	}
-
-	// Head.
-	if (a == EGSheep) {
-		for (int k = 0; k < 9; k++) {
-			CGFloat ang = M_PI * (0.95 + k * 1.1 / 8.0); // arc over the top of the head
-			CGFloat pr = headR * 0.38;
-			CGPoint c = CGPointMake(cx + cos(ang) * headR * 0.78, headY + sin(ang) * headR * 0.78);
-			[EGArt fillEllipse:CGRectMake(c.x - pr, c.y - pr, pr * 2, pr * 2) color:fur];
-		}
-		[EGArt fillEllipse:CGRectMake(cx - headR * 0.7, headY - headR * 0.55, headR * 1.4, headR * 1.5) color:EGRGB(245, 218, 195)];
-		[EGArt fillEllipse:CGRectMake(cx - headR * 0.45, headY - headR * 0.95, headR * 0.9, headR * 0.6) color:fur]; // fringe
-	} else {
-		[EGArt fillEllipse:CGRectMake(cx - headR, headY - headR, headR * 2, headR * 2) color:fur];
-	}
-	switch (a) {
-		case EGCow:
-			[EGArt fillEllipse:CGRectMake(cx - headR * 0.9, headY - headR * 0.7, headR * 0.6, headR * 0.5) color:EGRGB(50, 45, 50)];
-			[EGArt fillEllipse:CGRectMake(cx + headR * 0.45, headY - headR * 0.3, headR * 0.4, headR * 0.45) color:EGRGB(50, 45, 50)];
-			break;
-		case EGOwl:
-			for (int s = -1; s <= 1; s += 2)
-				[EGArt fillEllipse:CGRectMake(cx + s * headR * 0.4 - headR * 0.4, headY - headR * 0.55, headR * 0.8, headR * 0.8) color:EGRGB(250, 240, 220)];
-			break;
-		case EGPenguin:
-			for (int s = -1; s <= 1; s += 2)
-				[EGArt fillEllipse:CGRectMake(cx + s * headR * 0.36 - headR * 0.42, headY - headR * 0.6, headR * 0.84, headR * 1.1) color:belly];
-			[EGArt fillEllipse:CGRectMake(cx - headR * 0.62, headY - headR * 0.05, headR * 1.24, headR * 0.92) color:belly];
-			break;
-		case EGHorse:
-			for (int i = 0; i < 3; i++)
-				[EGArt fillEllipse:CGRectMake(cx - 30 + i * 18, headY - headR - 8, 24, 36) color:EGRGB(115, 70, 40)];
-			break;
-		case EGWhale:
-			[EGArt fillEllipse:CGRectMake(cx - headR * 0.82, headY + headR * 0.12, headR * 1.64, headR * 0.86) color:belly];
-			for (int i = -1; i <= 1; i++) // spout
-				[EGArt fillEllipse:CGRectMake(cx + i * 16 - 6, 2 + abs(i) * 6, 12, 18) color:EGRGB(150, 210, 255)];
-			break;
-		case EGElephant: case EGFrog: case EGSeal: case EGBear: case EGMouse:
-			break;
-		default: break;
-	}
-
-	// Eyes (frogs keep theirs up in the bumps).
-	if (a == EGFrog) {
-		for (int s = -1; s <= 1; s += 2) {
-			CGFloat er = headR * 0.25;
-			[EGArt fillEllipse:CGRectMake(cx + s * headR * 0.48 - er, headY - headR * 0.72 - er, er * 2, er * 2) color:[UIColor whiteColor]];
-		}
-		[EGArt drawEyesAt:CGPointMake(cx, headY - headR * 0.7) spacing:headR * 0.96 radius:headR * 0.14];
-	} else {
-		[EGArt drawEyesAt:CGPointMake(cx, headY - headR * 0.15) spacing:headR * 0.8 radius:headR * 0.13];
-	}
-	// Cheeks.
-	for (int s = -1; s <= 1; s += 2)
-		[EGArt fillEllipse:CGRectMake(cx + s * headR * 0.62 - headR * 0.14, headY + headR * 0.15, headR * 0.28, headR * 0.18) color:[UIColor colorWithRed:1 green:0.45 blue:0.55 alpha:0.45]];
-
-	// Muzzle / beak / snout.
-	CGFloat my = headY + headR * 0.35;
-	switch (a) {
-		case EGCat: case EGMouse: {
-			[EGRGB(255, 120, 150) setFill];
-			if (a == EGCat) {
-				UIBezierPath *n = [UIBezierPath bezierPath];
-				[n moveToPoint:CGPointMake(cx - 8, my - 10)];
-				[n addLineToPoint:CGPointMake(cx + 8, my - 10)];
-				[n addLineToPoint:CGPointMake(cx, my)];
-				[n closePath];
-				[n fill];
-			} else {
-				[EGArt fillEllipse:CGRectMake(cx - 9, my - 12, 18, 14) color:EGRGB(255, 120, 150)];
-			}
-			[EGArt drawSmileAt:CGPointMake(cx, my + 2) width:26];
-			UIBezierPath *wh = [UIBezierPath bezierPath];
-			for (int s = -1; s <= 1; s += 2) for (int k = -1; k <= 1; k++) {
-				[wh moveToPoint:CGPointMake(cx + s * 18, my - 2 + k * 6)];
-				[wh addLineToPoint:CGPointMake(cx + s * 52, my - 6 + k * 10)];
-			}
-			wh.lineWidth = 2;
-			[EGRGB(90, 60, 40) setStroke];
-			[wh stroke];
-			break;
-		}
-		case EGDog:
-			[EGArt fillEllipse:CGRectMake(cx - 30, my - 18, 60, 42) color:EGRGB(235, 205, 165)];
-			[EGArt fillEllipse:CGRectMake(cx - 12, my - 16, 24, 16) color:EGRGB(40, 30, 30)];
-			[EGArt fillEllipse:CGRectMake(cx - 8, my + 10, 16, 18) color:EGRGB(255, 110, 130)];
-			[EGArt drawSmileAt:CGPointMake(cx, my + 4) width:30];
-			break;
-		case EGCow:
-			[EGArt fillEllipse:CGRectMake(cx - 40, my - 18, 80, 48) color:EGRGB(255, 190, 200)];
-			[EGArt fillEllipse:CGRectMake(cx - 20, my - 6, 10, 12) color:EGRGB(180, 90, 110)];
-			[EGArt fillEllipse:CGRectMake(cx + 10, my - 6, 10, 12) color:EGRGB(180, 90, 110)];
-			[EGArt drawSmileAt:CGPointMake(cx, my + 14) width:26];
-			break;
-		case EGPig:
-			[EGArt fillEllipse:CGRectMake(cx - 28, my - 20, 56, 38) color:EGRGB(255, 140, 170)];
-			[EGArt fillEllipse:CGRectMake(cx - 15, my - 8, 10, 14) color:EGRGB(190, 80, 110)];
-			[EGArt fillEllipse:CGRectMake(cx + 5, my - 8, 10, 14) color:EGRGB(190, 80, 110)];
-			[EGArt drawSmileAt:CGPointMake(cx, my + 24) width:26];
-			break;
-		case EGDuck:
-			[EGArt fillEllipse:CGRectMake(cx - 36, my - 16, 72, 26) color:EGRGB(255, 140, 30)];
-			[EGArt fillEllipse:CGRectMake(cx - 30, my, 60, 20) color:EGRGB(235, 115, 20)];
-			[EGArt fillEllipse:CGRectMake(cx - 8, headY - headR - 14, 16, 30) color:fur]; // tuft
-			break;
-		case EGBear:
-			[EGArt fillEllipse:CGRectMake(cx - 30, my - 20, 60, 44) color:belly];
-			[EGArt fillEllipse:CGRectMake(cx - 11, my - 16, 22, 14) color:EGRGB(45, 30, 30)];
-			[EGArt drawSmileAt:CGPointMake(cx, my + 6) width:24];
-			break;
-		case EGHorse:
-			[EGArt fillEllipse:CGRectMake(cx - 38, my - 22, 76, 56) color:belly];
-			[EGArt fillEllipse:CGRectMake(cx - 22, my - 8, 10, 12) color:EGRGB(120, 70, 50)];
-			[EGArt fillEllipse:CGRectMake(cx + 12, my - 8, 10, 12) color:EGRGB(120, 70, 50)];
-			[EGArt drawSmileAt:CGPointMake(cx, my + 18) width:28];
-			break;
-		case EGElephant: {
-			[EGArt drawSmileAt:CGPointMake(cx - 26, my + 4) width:18];
-			UIBezierPath *trunk = [UIBezierPath bezierPath];
-			[trunk moveToPoint:CGPointMake(cx, my - 22)];
-			[trunk addCurveToPoint:CGPointMake(cx + 30, my + 40) controlPoint1:CGPointMake(cx - 4, my + 22) controlPoint2:CGPointMake(cx + 6, my + 46)];
-			[trunk addQuadCurveToPoint:CGPointMake(cx + 36, my + 22) controlPoint:CGPointMake(cx + 44, my + 34)];
-			trunk.lineWidth = 22;
-			trunk.lineCapStyle = kCGLineCapRound;
-			[EGRGB(150, 160, 195) setStroke];
-			[trunk stroke];
-			break;
-		}
-		case EGFrog:
-			[EGArt drawSmileAt:CGPointMake(cx, my - 8) width:headR * 1.15];
-			break;
-		case EGPenguin: {
-			[EGRGB(255, 165, 40) setFill];
-			UIBezierPath *b = [UIBezierPath bezierPath];
-			[b moveToPoint:CGPointMake(cx - 14, my - 14)];
-			[b addLineToPoint:CGPointMake(cx + 14, my - 14)];
-			[b addLineToPoint:CGPointMake(cx, my + 8)];
-			[b closePath];
-			[b fill];
-			break;
-		}
-		case EGSheep:
-			[EGArt fillEllipse:CGRectMake(cx - 9, my - 10, 18, 11) color:EGRGB(200, 110, 120)];
-			[EGArt drawSmileAt:CGPointMake(cx, my + 4) width:22];
-			break;
-		case EGSeal: {
-			[EGArt fillEllipse:CGRectMake(cx - 27, my - 14, 28, 24) color:belly];
-			[EGArt fillEllipse:CGRectMake(cx - 1, my - 14, 28, 24) color:belly];
-			[EGArt fillEllipse:CGRectMake(cx - 11, my - 22, 22, 14) color:EGRGB(40, 35, 45)];
-			UIBezierPath *wh = [UIBezierPath bezierPath];
-			for (int s = -1; s <= 1; s += 2) for (int k = -1; k <= 1; k++) {
-				[wh moveToPoint:CGPointMake(cx + s * 20, my - 2 + k * 5)];
-				[wh addLineToPoint:CGPointMake(cx + s * 50, my - 4 + k * 9)];
-			}
-			wh.lineWidth = 2;
-			[EGRGB(70, 70, 90) setStroke];
-			[wh stroke];
-			[EGArt drawSmileAt:CGPointMake(cx, my + 12) width:20];
-			break;
-		}
-		case EGWhale:
-			[EGArt drawSmileAt:CGPointMake(cx, my + 6) width:headR * 1.0];
-			break;
-		default: { // owl
-			[EGRGB(255, 170, 40) setFill];
-			UIBezierPath *b = [UIBezierPath bezierPath];
-			[b moveToPoint:CGPointMake(cx - 10, my - 16)];
-			[b addLineToPoint:CGPointMake(cx + 10, my - 16)];
-			[b addLineToPoint:CGPointMake(cx, my + 6)];
-			[b closePath];
-			[b fill];
-			break;
-		}
-	}
-}
-
-+ (SKTexture *)animalTexture:(EGAnimal)a {
-	return [EGArt textureNamed:[NSString stringWithFormat:@"animal_%d", a] size:kAnimalSize draw:^(CGContextRef ctx, CGSize s) {
-		[self drawAnimal:a in:CGRectMake(0, 10, s.width, s.height - 10)];
-	}];
-}
-
-+ (void)drawTreeIn:(CGRect)r {
-	CGFloat x = r.origin.x, y = r.origin.y, w = r.size.width, h = r.size.height;
-	[EGRGB(140, 90, 55) setFill];
-	[[UIBezierPath bezierPathWithRoundedRect:CGRectMake(x + w * 0.42, y + h * 0.45, w * 0.16, h * 0.55) cornerRadius:10] fill];
-	UIColor *leaf = EGRGB(60, 170, 80), *leafLight = EGRGB(95, 200, 100);
-	[EGArt fillEllipse:CGRectMake(x, y + h * 0.18, w * 0.6, h * 0.36) color:leaf];
-	[EGArt fillEllipse:CGRectMake(x + w * 0.4, y + h * 0.16, w * 0.6, h * 0.38) color:leaf];
-	[EGArt fillEllipse:CGRectMake(x + w * 0.15, y, w * 0.7, h * 0.4) color:leafLight];
-	for (int i = 0; i < 5; i++)
-		[EGArt fillEllipse:CGRectMake(x + w * (0.15 + 0.15 * i), y + h * (0.12 + 0.07 * (i % 3)), w * 0.1, w * 0.1) color:EGRGB(240, 70, 70)];
-}
-
-// Uppercase letter in a rounded, child-friendly face, centered on its cap height.
-+ (void)drawLetter:(char)c center:(CGPoint)p size:(CGFloat)pt {
-	UIFont *f = [UIFont fontWithName:@"ArialRoundedMTBold" size:pt] ?: [UIFont boldSystemFontOfSize:pt];
-	NSString *str = LetterKey(c);
-	NSDictionary *attrs = @{ NSFontAttributeName: f, NSForegroundColorAttributeName: EGRGB(45, 55, 110) };
-	CGSize ts = [str sizeWithAttributes:attrs];
-	[str drawAtPoint:CGPointMake(p.x - ts.width / 2, p.y + f.capHeight / 2 - f.ascender) withAttributes:attrs];
-}
-
-+ (void)drawSignIn:(CGRect)r {
-	[EGArt fillEllipse:CGRectOffset(r, 0, 4) color:[UIColor colorWithWhite:0 alpha:0.2]];
-	[EGArt fillEllipse:r color:EGRGB(165, 110, 65)];
-	[EGArt fillEllipse:CGRectInset(r, r.size.width * 0.08, r.size.width * 0.08) color:EGRGB(255, 249, 228)];
-}
-
-+ (SKTexture *)glyphTexture:(char)c {
-	return [EGArt textureNamed:[NSString stringWithFormat:@"animals_glyph_%c", c] size:CGSizeMake(120, 120) draw:^(CGContextRef ctx, CGSize s) {
-		[self drawLetter:c center:CGPointMake(s.width / 2, s.height / 2) size:100];
-	}];
-}
-
-+ (SKTexture *)menuTileOfSize:(CGSize)size {
-	return [EGArt textureNamed:@"tile_animals" size:size draw:^(CGContextRef ctx, CGSize s) {
-		UIBezierPath *card = [UIBezierPath bezierPathWithRoundedRect:CGRectMake(6, 6, s.width - 12, s.height - 12) cornerRadius:36];
-		CGContextSaveGState(ctx);
-		[card addClip];
-		[EGArt fillVerticalGradient:ctx rect:CGRectMake(0, 0, s.width, s.height) top:EGRGB(150, 215, 255) bottom:EGRGB(220, 245, 255)];
-		[EGArt fillEllipse:CGRectMake(-60, s.height - 80, s.width + 120, 180) color:EGRGB(110, 200, 90)];
-		[self drawTreeIn:CGRectMake(220, 20, 170, 240)];
-		[self drawSignIn:CGRectMake(260, 50, 90, 90)];
-		[self drawLetter:'C' center:CGPointMake(305, 95) size:62];
-		[self drawAnimal:EGCat in:CGRectMake(60, 60, 150, 176)];
-		CGContextRestoreGState(ctx);
-		[[UIColor whiteColor] setStroke];
-		card.lineWidth = 8;
-		[card stroke];
-	}];
-}
-
-- (SKTexture *)background {
-	return [EGArt backgroundNamed:@"animal_bg" size:self.size draw:^(CGContextRef ctx, CGSize s) {
-		[EGArt fillVerticalGradient:ctx rect:CGRectMake(0, 0, s.width, s.height) top:EGRGB(120, 200, 255) bottom:EGRGB(215, 240, 255)];
-		[EGArt fillEllipse:CGRectMake(870, 30, 110, 110) color:EGRGB(255, 220, 80)];
-		for (int i = 0; i < 3; i++) {
-			CGFloat cx = 300 + i * 230, cy = 80 + (i % 2) * 35;
-			[EGArt fillEllipse:CGRectMake(cx - 60, cy - 20, 120, 50) color:[UIColor whiteColor]];
-			[EGArt fillEllipse:CGRectMake(cx - 30, cy - 45, 70, 60) color:[UIColor whiteColor]];
-		}
-		[EGArt fillEllipse:CGRectMake(-200, 330, 800, 500) color:EGRGB(140, 215, 110)];
-		[EGArt fillEllipse:CGRectMake(450, 360, 900, 500) color:EGRGB(120, 205, 100)];
-		[EGRGB(95, 185, 80) setFill];
-		UIRectFill(CGRectMake(0, 560, s.width, s.height - 560));
-		srand48(4);
-		for (int i = 0; i < 30; i++) {
-			CGPoint c = CGPointMake(drand48() * s.width, 480 + drand48() * 270);
-			UIColor *pc = @[ EGRGB(255, 255, 255), EGRGB(255, 210, 60), EGRGB(255, 130, 180) ][i % 3];
-			[pc setFill];
-			for (int k = 0; k < 5; k++) {
-				CGFloat ang = k * 2 * M_PI / 5;
-				[[UIBezierPath bezierPathWithOvalInRect:CGRectMake(c.x + cos(ang) * 6 - 4, c.y + sin(ang) * 6 - 4, 8, 8)] fill];
-			}
-			[EGArt fillEllipse:CGRectMake(c.x - 3, c.y - 3, 6, 6) color:EGRGB(255, 180, 40)];
-		}
-	}];
-}
-
-- (SKTexture *)bushTexture {
-	return [EGArt textureNamed:@"bush" size:CGSizeMake(290, 215) draw:^(CGContextRef ctx, CGSize s) {
-		UIColor *dark = EGRGB(45, 150, 70), *light = EGRGB(80, 185, 85);
-		[EGArt fillEllipse:CGRectMake(0, 60, 150, 155) color:dark];
-		[EGArt fillEllipse:CGRectMake(140, 60, 150, 155) color:dark];
-		[EGArt fillEllipse:CGRectMake(55, 15, 180, 180) color:light];
-		[EGArt fillEllipse:CGRectMake(10, 130, 270, 85) color:dark];
-		for (int i = 0; i < 4; i++) [EGArt fillEllipse:CGRectMake(60 + i * 45, 50 + (i % 2) * 40, 18, 18) color:EGRGB(255, 120, 170)];
-	}];
-}
-
-- (SKTexture *)signTexture {
-	return [EGArt textureNamed:@"animals_sign" size:CGSizeMake(150, 154) draw:^(CGContextRef ctx, CGSize s) {
-		[EGAnimalScene drawSignIn:CGRectMake(3, 0, 144, 144)];
-	}];
-}
-
-- (SKTexture *)glowTexture {
-	return [EGArt textureNamed:@"animals_glow" size:CGSizeMake(240, 240) draw:^(CGContextRef ctx, CGSize s) {
-		for (int i = 0; i < 12; i++) {
-			CGFloat r = 120 - i * 6;
-			[EGArt fillEllipse:CGRectMake(120 - r, 120 - r, r * 2, r * 2) color:[UIColor colorWithRed:1 green:0.93 blue:0.45 alpha:0.09]];
-		}
-	}];
-}
-
-- (SKTexture *)skyCardTexture {
-	return [EGArt textureNamed:@"animals_sky" size:CGSizeMake(250, 210) draw:^(CGContextRef ctx, CGSize s) {
-		[[UIColor colorWithRed:0.2 green:0.35 blue:0.6 alpha:0.18] setFill];
-		[[UIBezierPath bezierPathWithRoundedRect:CGRectMake(6, 12, 238, 194) cornerRadius:40] fill];
-		[[UIColor whiteColor] setFill];
-		UIBezierPath *card = [UIBezierPath bezierPathWithRoundedRect:CGRectMake(6, 4, 238, 194) cornerRadius:40];
-		[card fill];
-		[EGRGB(255, 210, 80) setStroke];
-		card.lineWidth = 7;
-		[card stroke];
-	}];
-}
++ (SKTexture *)menuTileOfSize:(CGSize)size { return [EGLetterArt menuTileOfSize:size]; }
 
 #pragma mark - Progress
 
-- (EGLevel)levelInfo { return kLevels[_level - 1]; }
-
 - (void)loadProgress {
 	NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
-	_level = (int)[d integerForKey:kLevelKey];
-	if (_level < 1 || _level > kLevelCount) _level = kDefaultLevel;
-	_introduced = (int)[d integerForKey:kIntroducedKey];
-	_rounds = (int)[d integerForKey:kRoundsKey];
-	_boxes = [[d dictionaryForKey:kBoxesKey] mutableCopy] ?: [NSMutableDictionary new];
-	if (_introduced < kStartLetters || _introduced > kLetterCount) {
-		_introduced = kStartLetters;
-		// The starting letters aren't "new": she's begun to know some letters already.
-		for (int i = 0; i < kStartLetters; i++)
-			if (!_boxes[LetterKey(kLetterOrder[i])]) _boxes[LetterKey(kLetterOrder[i])] = @1;
-	}
-	if (_autoMode) { // never touch Ember's progress; start fresh and cycle levels
+	NSDictionary *boxes = _auto ? nil : [d dictionaryForKey:kBoxesKey];
+	NSString *known = _auto ? nil : [d stringForKey:kKnownKey];
+	_known = [NSMutableString stringWithFormat:@"%.*s", kStartLetters, kLetterOrder];
+	if (boxes && known) {
+		_boxes = [boxes mutableCopy];
+		for (NSUInteger i = 0; i < known.length; i++) [self addKnown:[known characterAtIndex:i]];
+	} else {
+		// First run of Ember's Letters: carry over Animal Sounds' letters once. Its boxes held
+		// exactly the letters it had introduced.
+		NSDictionary *old = _auto ? nil : [d dictionaryForKey:@"eg.animals.letterBoxes"];
 		_boxes = [NSMutableDictionary new];
-		for (int i = 0; i < kStartLetters; i++) _boxes[LetterKey(kLetterOrder[i])] = @1;
-		_introduced = kStartLetters;
+		for (NSString *k in old) {
+			if (k.length != 1 || ![old[k] isKindOfClass:[NSNumber class]]) continue;
+			char c = (char)[k characterAtIndex:0];
+			if (!strchr(kLetterOrder, c)) continue;
+			_boxes[k] = old[k];
+			[self addKnown:c];
+		}
+	}
+	for (int i = 0; i < kStartLetters; i++) {
+		NSString *k = LetterKey(kLetterOrder[i]);
+		if (!_boxes[k]) _boxes[k] = @1; // she has begun to know some letters already
+	}
+
+	_skills = @[
+		[EGSkill named:@"letters.name" min:1 max:10 start:1],
+		[EGSkill named:@"letters.find" min:1 max:10 start:3],
+		[EGSkill named:@"letters.pop" min:1 max:10 start:2],
+		[EGSkill named:@"letters.firstsound" min:1 max:10 start:1.5],
+		[EGSkill named:@"letters.match" min:1 max:10 start:2],
+	];
+	// Seed from the old game's level (1..6) the first time each skill is used.
+	id oldLevel = _auto ? nil : [d objectForKey:@"eg.animals.level"];
+	if ([oldLevel isKindOfClass:[NSNumber class]]) {
+		CGFloat old = Clamp([oldLevel doubleValue], 1, 6), find = 1 + (old - 1) * 1.5;
+		CGFloat seeds[EGActCount] = { 1, find, MAX(1, find - 1), old >= 5 ? 3 : (old >= 4 ? 2 : 1), MAX(1, find - 1) };
+		for (int i = 0; i < EGActCount; i++)
+			if (_skills[i].isNew && i != EGActSled) [_skills[i] seedLevel:seeds[i]];
 	}
 }
 
+- (void)addKnown:(unichar)c {
+	if (c < 'A' || c > 'Z' || !strchr(kLetterOrder, (char)c)) return;
+	if ([_known rangeOfString:[NSString stringWithCharacters:&c length:1]].location == NSNotFound)
+		[_known appendFormat:@"%C", c];
+}
+
+- (BOOL)isKnown:(char)c { return [_known rangeOfString:LetterKey(c)].location != NSNotFound; }
+
 - (void)saveProgress {
-	if (_autoMode) return;
+	if (_auto) return;
 	NSUserDefaults *d = [NSUserDefaults standardUserDefaults];
-	[d setInteger:_level forKey:kLevelKey];
-	[d setInteger:_introduced forKey:kIntroducedKey];
-	[d setInteger:_rounds forKey:kRoundsKey];
 	[d setObject:[_boxes copy] forKey:kBoxesKey];
+	[d setObject:[_known copy] forKey:kKnownKey];
 }
 
 - (int)boxFor:(char)c { return [_boxes[LetterKey(c)] intValue]; }
 
-// Bring in the next letter once most active letters are solid.
-- (BOOL)maybeIntroduceLetter {
-	if (_introduced >= kLetterCount) return NO;
-	int solid = 0;
-	for (int i = 0; i < _introduced; i++) if ([self boxFor:kLetterOrder[i]] >= 2) solid++;
-	if (solid * 4 < _introduced * 3) return NO;
-	_introduced++;
-	return YES;
-}
-
-- (char)pickLetterNeedingClearAnimal:(BOOL)clear {
-	double w[kLetterCount];
-	for (int i = 0; i < _introduced; i++) {
-		char c = kLetterOrder[i];
-		w[i] = (clear && !HasClearAnimal(c)) ? 0 : 1 + 2 * (kMaxBox - [self boxFor:c]);
-		if (c == _lastLetter) w[i] *= 0.1;
-		if (c == 'E') w[i] *= 1.5; // her name letter
-	}
-	int i = WeightedPick(w, _introduced);
-	return i < 0 ? 'E' : kLetterOrder[i];
-}
-
-- (void)recordOutcome:(int)o {
-	if (_targetLetter) {
-		NSString *k = LetterKey(_targetLetter);
-		int box = [_boxes[k] intValue];
-		if (o > 0) box = MIN(kMaxBox, box + 1);
-		else if (o < 0) box = MAX(0, box - 2);
-		_boxes[k] = @(box);
-	}
-	[_history addObject:@(o)];
-	int n = (int)_history.count, wins = 0, struggles = 0;
-	for (int i = MAX(0, n - 5); i < n; i++) wins += [_history[i] intValue] > 0;
-	for (int i = MAX(0, n - 3); i < n; i++) struggles += [_history[i] intValue] < 0;
-	if (wins >= 4 && _level < kLevelCount) {
-		_level++;
-		_announceUp = YES;
-		[_history removeAllObjects];
-	} else if (struggles >= 2 && _level > 1) {
-		_level--;
-		[_history removeAllObjects];
+// Solo moves a letter up a box, a miss moves it down two, a hinted answer leaves it.
+- (void)noteLetter:(char)c outcome:(EGOutcome)o {
+	if (!c) return;
+	int box = [self boxFor:c];
+	if (o == EGOutcomeSolo) box = MIN(kMaxBox, box + 1);
+	else if (o == EGOutcomeMissed) box = MAX(0, box - 2);
+	_boxes[LetterKey(c)] = @(box);
+	// Bring in the next letter once three quarters of the known ones are solid (box 2+).
+	if (!_pendingNew && _known.length < kLetterCount) {
+		int solid = 0;
+		for (NSUInteger i = 0; i < _known.length; i++) if ([self boxFor:(char)[_known characterAtIndex:i]] >= 2) solid++;
+		if (solid * 4 >= (int)_known.length * 3)
+			for (int i = 0; i < kLetterCount; i++)
+				if (![self isKnown:kLetterOrder[i]]) { _pendingNew = kLetterOrder[i]; break; }
 	}
 	[self saveProgress];
 }
 
-#pragma mark - Scene
+// A known letter, weighted toward weak ones; name letters a little more often.
+- (char)pickLetterFrom:(const char *)pool clearOnly:(BOOL)clear {
+	double w[kLetterCount + 1];
+	char c[kLetterCount + 1];
+	int n = 0;
+	for (const char *p = pool; *p && n < kLetterCount; p++) {
+		if (clear && !HasClearAnimal(*p)) continue;
+		c[n] = *p;
+		w[n] = 1 + 2 * (kMaxBox - [self boxFor:*p]);
+		if (*p == _lastLetter) w[n] *= 0.15;
+		if (IsNameLetter(*p)) w[n] *= 1.3;
+		n++;
+	}
+	int i = WeightedPick(w, n);
+	return i < 0 ? 'E' : c[i];
+}
+
+- (char)pickKnownLetterClearOnly:(BOOL)clear {
+	return [self pickLetterFrom:_known.UTF8String clearOnly:clear];
+}
+
+// out[0] is the target; out[1..n-1] are distractors: maybe one look-alike (more likely at
+// higher levels; never at the lowest), then letters she knows, then the rest.
+- (void)options:(char *)out count:(int)n target:(char)t lower:(BOOL)lower {
+	memset(out, 0, kMaxChoices + 1);
+	n = MIN(n, kMaxChoices);
+	const char *similar = lower ? LowerLookAlikes(t) : LookAlikes(t);
+	CGFloat chance = LookAlikeChance(_level);
+	out[0] = t;
+	int k = 1;
+	if (similar[0] && EGRand(0, 1) < chance) out[k++] = similar[arc4random_uniform((uint32_t)strlen(similar))];
+	int known[kLetterCount], rest[kLetterCount], kn = 0, rn = 0;
+	for (int i = 0; i < kLetterCount; i++) {
+		if (kLetterOrder[i] == t) continue;
+		if ([self isKnown:kLetterOrder[i]]) known[kn++] = i; else rest[rn++] = i;
+	}
+	Shuffle(known, kn);
+	Shuffle(rest, rn);
+	for (int pass = 0; pass < 2 && k < n; pass++) {
+		int *list = pass == 0 ? known : rest, ln = pass == 0 ? kn : rn;
+		for (int i = 0; i < ln && k < n; i++) {
+			char c = kLetterOrder[list[i]];
+			if (strchr(out, c) || (chance == 0 && strchr(similar, c))) continue;
+			out[k++] = c;
+		}
+	}
+}
+
+#pragma mark - Building
+
+- (SKSpriteNode *)backdrop:(SKTexture *)t {
+	SKSpriteNode *bg = [SKSpriteNode spriteNodeWithTexture:t size:self.size];
+	bg.anchorPoint = CGPointZero;
+	bg.zPosition = EGZBackground;
+	bg.blendMode = SKBlendModeReplace;
+	[self addChild:bg];
+	return bg;
+}
+
+- (EGLtrPiece *)pieceWith:(SKTexture *)t glyphAt:(CGPoint)g glyphScale:(CGFloat)gs in:(SKNode *)parent {
+	EGLtrPiece *p = [EGLtrPiece new];
+	p.scale = 1;
+	p.sprite = [SKSpriteNode spriteNodeWithTexture:t];
+	p.sprite.zPosition = 5;
+	p.sprite.hidden = YES;
+	p.glow = [SKSpriteNode spriteNodeWithTexture:[EGLetterArt glow]];
+	p.glow.position = g;
+	p.glow.xScale = p.glow.yScale = MAX(t.size.width, t.size.height) * 1.25 / 240;
+	p.glow.zPosition = -0.5;
+	p.glow.hidden = YES;
+	p.glyph = [SKSpriteNode spriteNodeWithTexture:[EGLetterArt glyph:'E' lower:NO]];
+	p.glyph.position = g;
+	p.glyph.xScale = p.glyph.yScale = gs;
+	p.glyph.zPosition = 0.1;
+	[p.sprite addChild:p.glow];
+	[p.sprite addChild:p.glyph];
+	[parent addChild:p.sprite];
+	return p;
+}
+
+- (void)setPiece:(EGLtrPiece *)p letter:(char)c lower:(BOOL)lower {
+	p.letter = c;
+	p.lower = lower;
+	p.glyph.texture = [EGLetterArt glyph:c lower:lower];
+}
+
+- (UIColor *)pastel {
+	NSArray *c = @[ EGRGB(255, 120, 140), EGRGB(255, 205, 70), EGRGB(110, 210, 130), EGRGB(100, 180, 255),
+		EGRGB(195, 130, 255), EGRGB(255, 150, 80), EGRGB(90, 215, 215) ];
+	return c[arc4random_uniform((uint32_t)c.count)];
+}
 
 - (void)buildScene {
-	_autoMode = [[NSUserDefaults standardUserDefaults] boolForKey:@"EGAutoPlay"];
+	_auto = [[NSUserDefaults standardUserDefaults] boolForKey:@"EGAutoPlay"];
+	_lastAnimal = -1;
 	[self loadProgress];
-	_history = [NSMutableArray array];
-	_roundLen = _autoMode ? 3 : kRoundTrials;
-	_lastRhyme = EGAnimalCount;
-	[self setBackground:[self background]];
-	SKTexture *treeTex = [EGArt textureNamed:@"tree" size:CGSizeMake(250, 430) draw:^(CGContextRef ctx, CGSize s) {
-		[EGAnimalScene drawTreeIn:CGRectMake(0, 0, s.width, s.height)];
-	}];
+	_meadow = [self backdrop:[EGLetterArt meadow]];
+	NSMutableArray *layers = [NSMutableArray array];
+	for (int i = 0; i < EGActCount; i++) {
+		SKNode *n = [SKNode node];
+		n.hidden = YES;
+		[self addChild:n];
+		[layers addObject:n];
+	}
+	_layers = layers;
+	[self buildTrees];
+	[self buildBalloons];
+	[self buildFeed];
+	[self buildMittens];
+	[self buildSled];
+	[self buildHUD];
+	_met = [NSMutableArray array];
+	_act = _lastPlanned = EGActCount;
+	_deckPos = EGActCount;
+
+	__weak EGAnimalScene *ws = self;
+	NSTimeInterval d = [self speak:@[ @"animals_intro" ] after:0.5];
+	[self flow:d run:^{ [ws startRound]; }];
+}
+
+- (void)buildTrees {
+	SKNode *layer = _layers[EGActTrees];
 	_spots = [NSMutableArray array];
 	for (int i = 0; i < kMaxSpots; i++) {
-		EGSpot *spot = [EGSpot new];
+		EGLtrSpot *spot = [EGLtrSpot new];
 		spot.kind = (EGAnimal)i;
-		spot.tree = [SKSpriteNode spriteNodeWithTexture:treeTex];
+		spot.tree = [SKSpriteNode spriteNodeWithTexture:[EGLetterArt tree]];
 		spot.tree.anchorPoint = CGPointMake(0.5, 0);
 		spot.tree.zPosition = 1;
-		spot.sign = [SKSpriteNode spriteNodeWithTexture:[self signTexture]];
+		spot.sign = [SKSpriteNode spriteNodeWithTexture:[EGLetterArt sign]];
 		spot.sign.position = CGPointMake(0, kSignY);
 		spot.sign.zPosition = 0.2;
-		spot.sign.xScale = spot.sign.yScale = 0; // folded until the first trial
-		spot.glyph = [SKSpriteNode spriteNodeWithTexture:[EGAnimalScene glyphTexture:'E']];
+		spot.sign.xScale = spot.sign.yScale = 0;
+		spot.glyph = [SKSpriteNode spriteNodeWithTexture:[EGLetterArt glyph:'E' lower:NO]];
 		spot.glyph.position = CGPointMake(0, 5);
 		spot.glyph.zPosition = 0.1;
 		[spot.sign addChild:spot.glyph];
 		[spot.tree addChild:spot.sign];
-		spot.glow = [SKSpriteNode spriteNodeWithTexture:[self glowTexture]];
+		spot.glow = [SKSpriteNode spriteNodeWithTexture:[EGLetterArt glow]];
 		spot.glow.zPosition = 1.1;
 		spot.glow.hidden = YES;
-		spot.animal = [SKSpriteNode spriteNodeWithTexture:[EGAnimalScene animalTexture:spot.kind]];
+		spot.animal = [SKSpriteNode spriteNodeWithTexture:[EGLetterArt animal:spot.kind]];
 		spot.animal.anchorPoint = CGPointMake(0.5, 0);
 		spot.animal.zPosition = 2;
-		spot.bush = [SKSpriteNode spriteNodeWithTexture:[self bushTexture]];
+		spot.bush = [SKSpriteNode spriteNodeWithTexture:[EGLetterArt bush]];
 		spot.bush.anchorPoint = CGPointMake(0.5, 0);
 		spot.bush.zPosition = 3;
 		for (SKNode *n in @[ spot.tree, spot.animal, spot.bush ]) n.hidden = YES;
-		[self addChild:spot.tree];
-		[self addChild:spot.glow];
-		[self addChild:spot.animal];
-		[self addChild:spot.bush];
+		[layer addChild:spot.tree];
+		[layer addChild:spot.glow];
+		[layer addChild:spot.animal];
+		[layer addChild:spot.bush];
 		[_spots addObject:spot];
 	}
-	_sky = [SKSpriteNode spriteNodeWithTexture:[self skyCardTexture]];
-	_sky.position = CGPointMake(512, 640);
-	_sky.zPosition = 5;
-	_sky.hidden = YES;
-	_skyGlyph = [SKSpriteNode spriteNodeWithTexture:[EGAnimalScene glyphTexture:'E']];
-	_skyGlyph.position = CGPointMake(0, 6);
-	_skyGlyph.zPosition = 0.1;
-	_skyGlyph.xScale = _skyGlyph.yScale = 1.35;
-	_skyAnimal = [SKSpriteNode spriteNodeWithTexture:[EGAnimalScene animalTexture:EGCow]];
-	_skyAnimal.position = CGPointMake(0, 6);
-	_skyAnimal.zPosition = 0.1;
-	_skyAnimal.xScale = _skyAnimal.yScale = 0.85;
-	[_sky addChild:_skyGlyph];
-	[_sky addChild:_skyAnimal];
-	[self addChild:_sky];
+}
 
-	[self arrangeSpots:[self levelInfo].choices];
-	__weak EGAnimalScene *ws = self;
-	NSTimeInterval d = [self speak:@[ @"animals_intro" ] after:0.5];
-	[self flow:d run:^{ [ws startTrial]; }];
+- (void)buildBalloons {
+	_balloons = [NSMutableArray array];
+	for (int i = 0; i < kMaxBalloons; i++)
+		[_balloons addObject:[self pieceWith:[EGLetterArt balloon] glyphAt:CGPointMake(0, 31) glyphScale:0.85 in:_layers[EGActBalloons]]];
+}
+
+- (void)buildFeed {
+	SKNode *layer = _layers[EGActFeed];
+	SKSpriteNode *stump = [SKSpriteNode spriteNodeWithTexture:[EGLetterArt stump]];
+	stump.position = CGPointMake(kFeederAt.x, kFeederAt.y - 40);
+	stump.zPosition = 2;
+	[layer addChild:stump];
+	_feeder = [SKSpriteNode spriteNodeWithTexture:[EGLetterArt animal:EGPig]];
+	_feeder.anchorPoint = CGPointMake(0.5, 0);
+	_feeder.position = CGPointMake(kFeederAt.x, -320);
+	_feeder.xScale = _feeder.yScale = kFeederScale;
+	_feeder.zPosition = 1;
+	[layer addChild:_feeder];
+	_cookies = [NSMutableArray array];
+	for (int i = 0; i < 4; i++)
+		[_cookies addObject:[self pieceWith:[EGLetterArt cookie] glyphAt:CGPointZero glyphScale:0.8 in:layer]];
+}
+
+- (void)buildMittens {
+	SKNode *layer = _layers[EGActMittens];
+	SKSpriteNode *line = [SKSpriteNode spriteNodeWithTexture:[EGLetterArt clothesline]];
+	line.position = CGPointMake(512, kLineY - 36);
+	line.zPosition = 1;
+	[layer addChild:line];
+	_hangers = [NSMutableArray array];
+	_pairs = [NSMutableArray array];
+	_mittens = [NSMutableArray array];
+	CGPoint g = CGPointMake(5, 12);
+	for (int i = 0; i < kSlots; i++) {
+		EGLtrPiece *h = [self pieceWith:[EGLetterArt mitten] glyphAt:g glyphScale:0.8 in:layer];
+		EGLtrPiece *m = [self pieceWith:[EGLetterArt mitten] glyphAt:g glyphScale:0.8 in:layer];
+		for (EGLtrPiece *p in @[ h, m ]) {
+			p.scale = kMittenScale;
+			p.sprite.xScale = p.sprite.yScale = kMittenScale;
+			p.sprite.colorBlendFactor = 0.85;
+		}
+		h.sprite.position = CGPointMake(kSlotX[i] - 66, kLineY - 68);
+		m.sprite.position = CGPointMake(kSlotX[i] + 66, kLineY - 68);
+		m.sprite.xScale = -kMittenScale; // a right-hand mitten to make the pair
+		m.glyph.xScale = -0.8;
+		[_hangers addObject:h];
+		[_pairs addObject:m];
+	}
+	for (int i = 0; i < 4; i++) {
+		EGLtrPiece *p = [self pieceWith:[EGLetterArt mitten] glyphAt:g glyphScale:0.8 in:layer];
+		p.sprite.colorBlendFactor = 0.85;
+		[_mittens addObject:p];
+	}
+}
+
+- (void)buildSled {
+	SKNode *layer = _layers[EGActSled];
+	_sled = [SKNode node];
+	_sled.position = kSledAt;
+	[layer addChild:_sled];
+	SKSpriteNode *sled = [SKSpriteNode spriteNodeWithTexture:[EGLetterArt sled]];
+	sled.zPosition = 1;
+	[_sled addChild:sled];
+	_seats = [NSMutableArray array];
+	for (int i = 0; i < kSeats; i++) {
+		EGLtrPiece *s = [self pieceWith:[EGLetterArt seat] glyphAt:CGPointZero glyphScale:0.85 in:_sled];
+		s.sprite.position = CGPointMake(-25 + (i - 2) * 134, kSeatY);
+		s.sprite.hidden = NO;
+		s.sprite.zPosition = 2;
+		[self setPiece:s letter:kName[i] lower:NO];
+		[_seats addObject:s];
+	}
+	_blocks = [NSMutableArray array];
+	for (int i = 0; i < kMaxChoices; i++)
+		[_blocks addObject:[self pieceWith:[EGLetterArt iceBlock] glyphAt:CGPointMake(0, 6) glyphScale:0.85 in:layer]];
+}
+
+- (void)buildHUD {
+	NSMutableArray *stars = [NSMutableArray array];
+	for (int i = 0; i < kActsPerRound; i++) {
+		SKSpriteNode *s = [SKSpriteNode spriteNodeWithTexture:[EGArt star]];
+		s.position = CGPointMake(452 + i * 60, 726);
+		s.zPosition = 60;
+		s.colorBlendFactor = 1;
+		[self addChild:s];
+		[stars addObject:s];
+	}
+	_stars = stars;
+	NSMutableArray *parade = [NSMutableArray array];
+	for (int i = 0; i < kParade; i++) {
+		SKSpriteNode *a = [SKSpriteNode spriteNodeWithTexture:[EGLetterArt animal:EGCat]];
+		a.anchorPoint = CGPointMake(0.5, 0);
+		a.zPosition = 50;
+		a.hidden = YES;
+		[self addChild:a];
+		[parade addObject:a];
+	}
+	_parade = parade;
+}
+
+- (void)resetStars {
+	for (SKSpriteNode *s in _stars) {
+		[s removeAllActions];
+		s.color = [UIColor whiteColor];
+		s.alpha = 0.5;
+		s.xScale = s.yScale = 0.6;
+	}
 }
 
 - (void)willMoveFromView:(SKView *)view {
@@ -755,13 +583,24 @@ static int sAutoLevelCursor; // autoplay cycles levels across visits
 	[super willMoveFromView:view];
 }
 
-// Chain voice lines one after another; a new call replaces any lines still queued.
+#pragma mark - Voice and timing
+
 - (NSTimeInterval)speak:(NSArray<NSString *> *)lines after:(NSTimeInterval)delay {
+	return [self speak:lines after:delay each:nil];
+}
+
+// Chain voice lines one after another; a new call replaces any lines still queued. `each` runs
+// as each line starts.
+- (NSTimeInterval)speak:(NSArray<NSString *> *)lines after:(NSTimeInterval)delay each:(void (^)(NSUInteger i))each {
 	NSMutableArray *steps = [NSMutableArray array];
 	NSTimeInterval t = delay;
 	if (delay > 0) [steps addObject:[SKAction waitForDuration:delay]];
-	for (NSString *l in lines) {
-		[steps addObject:[SKAction runBlock:^{ [EGSound say:l]; }]];
+	for (NSUInteger i = 0; i < lines.count; i++) {
+		NSString *l = lines[i];
+		[steps addObject:[SKAction runBlock:^{
+			[EGSound say:l];
+			if (each) each(i);
+		}]];
 		NSTimeInterval d = VoiceDuration(l) + 0.15;
 		[steps addObject:[SKAction waitForDuration:d]];
 		t += d;
@@ -777,10 +616,298 @@ static int sAutoLevelCursor; // autoplay cycles levels across visits
 	[self runAction:[SKAction sequence:@[ [SKAction waitForDuration:delay], [SKAction runBlock:block] ]] withKey:@"animals_flow"];
 }
 
+- (NSArray<NSString *> *)praiseFor:(EGOutcome)o {
+	if (o != EGOutcomeSolo || arc4random_uniform(3) != 0) return @[];
+	return @[ @[ @"yay", @"great_job", @"wow" ][arc4random_uniform(3)] ];
+}
+
+// A bounce that keeps the node's own scale (EGScene's bounce assumes scale 1).
+- (void)boop:(SKNode *)n scale:(CGFloat)s {
+	[n removeActionForKey:@"boop"];
+	CGFloat sx = n.xScale < 0 ? -s : s;
+	n.xScale = sx;
+	n.yScale = s;
+	[n runAction:[SKAction sequence:@[
+		[SKAction group:@[ [SKAction scaleXTo:sx * 1.2 duration:0.1], [SKAction scaleYTo:s * 1.2 duration:0.1] ]],
+		[SKAction group:@[ [SKAction scaleXTo:sx * 0.94 duration:0.1], [SKAction scaleYTo:s * 0.94 duration:0.1] ]],
+		[SKAction group:@[ [SKAction scaleXTo:sx duration:0.12], [SKAction scaleYTo:s duration:0.12] ]] ]] withKey:@"boop"];
+}
+
+#pragma mark - Rounds and activities
+
+- (void)startRound {
+	_actIndex = 0;
+	[_met removeAllObjects];
+	[self resetStars];
+	static int sAutoCursor;
+	for (int i = 0; i < kActsPerRound; i++) {
+		if (_auto) { // each autoplay visit starts on the next activity
+			_plan[i] = (EGAct)((sAutoCursor + i) % EGActCount);
+			continue;
+		}
+		if (_deckPos >= EGActCount) [self shuffleDeckAvoiding:_plan count:i];
+		_plan[i] = _deck[_deckPos++];
+	}
+	if (_auto) sAutoCursor++;
+	_lastPlanned = _plan[kActsPerRound - 1];
+	[self nextActivity];
+}
+
+// Activities come from a shuffled deck of all five: the first two rounds of a visit show all
+// five, none repeats within a round or back to back, and none sits out more than two rounds.
+// A new deck puts last any activity already in this round (or just played), and her name
+// sled opens the first round of a visit.
+- (void)shuffleDeckAvoiding:(const EGAct *)used count:(int)k {
+	int order[EGActCount], m = 0;
+	for (int i = 0; i < EGActCount; i++) order[i] = i;
+	Shuffle(order, EGActCount);
+	BOOL first = _rounds == 0 && _lastPlanned == EGActCount;
+	if (first) _deck[m++] = EGActSled;
+	for (int pass = 0; pass < 2; pass++)
+		for (int i = 0; i < EGActCount; i++) {
+			EGAct a = (EGAct)order[i];
+			if (first && a == EGActSled) continue;
+			BOOL avoid = a == _lastPlanned;
+			for (int j = 0; j < k; j++) avoid |= used[j] == a;
+			if ((pass == 1) == avoid) _deck[m++] = a;
+		}
+	_deckPos = 0;
+}
+
+- (void)nextActivity {
+	if (_actIndex >= kActsPerRound) {
+		[self celebrate];
+		return;
+	}
+	EGAct a = _plan[_actIndex];
+	[self showLayer:a];
+	_act = a;
+	_trial = 0;
+	static const int kTrials[EGActCount] = { kSeats, 3, 1, 3, 3 };
+	_trialsInAct = _auto ? 1 : kTrials[a];
+	NSString *intro[EGActCount] = { @"animals_go_sled", @"animals_go_trees", @"animals_go_balloons", @"animals_go_feed", @"animals_go_mittens" };
+	if (a == EGActSled) [self resetSled];
+	if (a == EGActMittens) for (int i = 0; i < kSlots; i++) { _hangers[i].sprite.hidden = YES; _pairs[i].sprite.hidden = YES; }
+	if (a == EGActTrees) [self arrangeSpots:2];
+	__weak EGAnimalScene *ws = self;
+	NSTimeInterval d = [self speak:@[ intro[a] ] after:0.4];
+	[self flow:d + 0.1 run:^{ [ws nextTrial]; }];
+}
+
+- (void)showLayer:(EGAct)a {
+	for (int i = 0; i < EGActCount; i++) {
+		SKNode *l = _layers[i];
+		[l removeAllActions];
+		if (i == a) {
+			l.hidden = NO;
+			l.alpha = 0;
+			[l runAction:[SKAction fadeInWithDuration:0.3]];
+		} else if (!l.hidden) {
+			__weak SKNode *wl = l;
+			[l runAction:[SKAction sequence:@[ [SKAction fadeOutWithDuration:0.25], [SKAction runBlock:^{ wl.hidden = YES; }] ]]];
+		}
+	}
+	BOOL snow = a == EGActSled || a == EGActMittens;
+	if (snow && !_snow) {
+		_snow = [self backdrop:[EGLetterArt snowfield]];
+		_snow.zPosition = EGZBackground + 1;
+		_snow.blendMode = SKBlendModeAlpha; // it cross-fades over the meadow
+		_snow.alpha = 0;
+	}
+	[_snow removeAllActions];
+	if (_snow) [_snow runAction:[SKAction fadeAlphaTo:snow ? 1 : 0 duration:0.4]];
+}
+
+- (void)nextTrial {
+	switch (_act) {
+		case EGActSled: [self startSledTrial]; break;
+		case EGActTrees: [self startTreeTrial]; break;
+		case EGActBalloons: [self startBalloons]; break;
+		case EGActFeed: [self startFeedTrial]; break;
+		case EGActMittens: [self startMittenTrial]; break;
+		default: break;
+	}
+}
+
+- (void)advance {
+	_trial++;
+	if (_act == EGActSled) {
+		if (_seat >= kSeats) [self sledFinale];
+		else [self startSledTrial];
+		return;
+	}
+	if (_trial >= _trialsInAct) [self finishActivity];
+	else [self nextTrial];
+}
+
+- (void)finishActivity {
+	_accepting = NO;
+	if (_act == EGActTrees)
+		for (EGLtrSpot *s in _spots) {
+			[self sink:s];
+			[s.sign runAction:[SKAction scaleTo:0 duration:0.15]];
+		}
+	if (_act == EGActFeed) [self hideChoices];
+	SKSpriteNode *star = _stars[MIN(_actIndex, kActsPerRound - 1)];
+	star.color = EGRGB(255, 205, 50);
+	star.alpha = 1;
+	[star runAction:[SKAction sequence:@[ [SKAction scaleTo:1.3 duration:0.15], [SKAction scaleTo:0.85 duration:0.15] ]]];
+	[self burstAt:star.position color:EGRGB(255, 220, 80) count:8];
+	[EGSound play:@"sparkle"];
+	_actIndex++;
+	__weak EGAnimalScene *ws = self;
+	[self flow:1.2 run:^{ [ws nextActivity]; }];
+}
+
+- (void)celebrate {
+	_accepting = NO;
+	_rounds++;
+	[self saveProgress];
+	if (!_auto) [[NSUserDefaults standardUserDefaults] synchronize];
+	// A letter parade: the animals she met this round hop across the bottom.
+	NSMutableArray<NSNumber *> *who = [NSMutableArray array];
+	for (NSNumber *n in _met) if (![who containsObject:n] && who.count < kParade) [who addObject:n];
+	while (who.count < kParade) [who addObject:@(arc4random_uniform(EGAnimalCount))];
+	for (int i = 0; i < kParade; i++) {
+		SKSpriteNode *a = _parade[i];
+		[a removeAllActions];
+		a.texture = [EGLetterArt animal:(EGAnimal)who[i].intValue];
+		a.position = CGPointMake(-110 - i * 185, 40);
+		a.hidden = NO;
+		SKAction *hop = [SKAction sequence:@[ [SKAction moveByX:0 y:46 duration:0.22], [SKAction moveByX:0 y:-46 duration:0.22] ]];
+		__weak SKSpriteNode *wa = a;
+		[a runAction:[SKAction sequence:@[
+			[SKAction group:@[ [SKAction moveByX:1350 + i * 185 y:0 duration:6.5], [SKAction repeatAction:hop count:14] ]],
+			[SKAction runBlock:^{ wa.hidden = YES; }] ]]];
+	}
+	[self confetti];
+	[self speak:@[ @"animals_round_done" ] after:0.8];
+	__weak EGAnimalScene *ws = self;
+	[self flow:7.0 run:^{ [ws startRound]; }];
+}
+
+#pragma mark - Trials (shared)
+
+- (void)beginTrialScored:(BOOL)scored {
+	_skill = _skills[_act];
+	_scored = scored;
+	_level = scored ? [_skill trialLevel] : _skill.level;
+	if (_auto) _level = EGRand(_skill.minLevel, _skill.maxLevel); // exercise every difficulty
+	_wrong = _reprompts = 0;
+	_hintShown = _lock = _autoWrongDone = _accepting = NO;
+	_lowerTrial = NO;
+	_hintDelay = HintDelay(_level);
+	[self clearHints];
+}
+
+- (void)openWith:(NSArray<NSString *> *)prompt before:(NSArray<NSString *> *)lead {
+	_prompt = prompt;
+	NSTimeInterval d = [self speak:[lead arrayByAddingObjectsFromArray:prompt] after:0.3];
+	_accepting = YES;
+	_sincePrompt = _idle = -d;
+	if (_hintDelay == 0) [self showHint];
+}
+
+// Solo: right first time with no delayed hint (the instant hint at the lowest levels is part
+// of the level). Hinted: one wrong try or the hint showed. Missed: two wrong tries, or she
+// waited through both re-prompts.
+- (EGOutcome)endTrial {
+	_accepting = NO;
+	_lock = NO;
+	EGOutcome o = EGOutcomeSolo;
+	if (_wrong >= 2 || _reprompts >= 2) o = EGOutcomeMissed;
+	else if (_wrong || (_hintShown && _hintDelay > 0)) o = EGOutcomeHinted;
+	if (_scored) {
+		[_skill record:o];
+		[self noteLetter:_target outcome:o];
+	}
+	[self clearHints];
+	return o;
+}
+
+- (void)afterWrongSay:(NSArray<NSString *> *)lines {
+	_lock = YES;
+	__weak EGAnimalScene *ws = self;
+	NSTimeInterval d = [self speak:lines after:0.35];
+	[self flow:d run:^{
+		EGAnimalScene *ss = ws;
+		if (!ss || !ss->_accepting) return;
+		ss->_lock = NO;
+		[ss showHint];
+		ss->_idle = -[ss speak:ss->_prompt after:0.1];
+	}];
+}
+
+- (void)pulse:(SKSpriteNode *)g {
+	g.hidden = NO;
+	g.alpha = 0.7;
+	[g runAction:[SKAction repeatActionForever:[SKAction sequence:@[
+		[SKAction fadeAlphaTo:1 duration:0.6], [SKAction fadeAlphaTo:0.5 duration:0.6] ]]] withKey:@"pulse"];
+}
+
+- (void)unpulse:(SKSpriteNode *)g {
+	[g removeActionForKey:@"pulse"];
+	g.hidden = YES;
+}
+
+- (void)clearHints {
+	for (EGLtrSpot *s in _spots) {
+		[s.glow removeAllActions];
+		s.glow.hidden = YES;
+	}
+	for (EGLtrPiece *p in _balloons) [self unpulse:p.glow];
+	for (EGLtrPiece *p in _choices) [self unpulse:p.glow];
+}
+
+- (void)showHint {
+	if (_hintShown) return;
+	_hintShown = YES;
+	[EGSound play:@"animals_glow" volume:0.6];
+	if (_act == EGActTrees) {
+		EGLtrSpot *t = _spots[_targetSpot];
+		t.glow.position = CGPointMake(t.tree.position.x, kTreeY + kSignY);
+		t.glow.hidden = NO;
+		t.glow.alpha = 0.7;
+		[t.glow runAction:[SKAction repeatActionForever:[SKAction sequence:@[
+			[SKAction group:@[ [SKAction scaleTo:1.1 duration:0.6], [SKAction fadeAlphaTo:1 duration:0.6] ]],
+			[SKAction group:@[ [SKAction scaleTo:0.9 duration:0.6], [SKAction fadeAlphaTo:0.6 duration:0.6] ]] ]]]];
+		if (t.state == EGHidden) [self peek:t];
+		[self bounce:t.sign];
+	} else if (_act == EGActBalloons) {
+		for (int i = 0; i < _balloonCount; i++)
+			if (_balloons[i].letter == _target) [self pulse:_balloons[i].glow];
+	} else if (_correct < (int)_choices.count) {
+		EGLtrPiece *p = _choices[_correct];
+		[self pulse:p.glow];
+		[self boop:p.sprite scale:p.scale];
+		if (_act == EGActSled) { // and the seat shows the letter's shape again
+			EGLtrPiece *seat = _seats[_seat];
+			seat.glyph.alpha = MAX(seat.glyph.alpha, 0.45);
+		}
+	}
+}
+
+- (void)update:(NSTimeInterval)now {
+	CGFloat dt = [self frameDelta:now];
+	_clock += dt;
+	if (_act == EGActBalloons) [self moveBalloons:dt];
+	if (!_accepting || _lock) return;
+	_sincePrompt += dt;
+	_idle += dt;
+	if (!_hintShown && _hintDelay > 0 && _sincePrompt >= _hintDelay) [self showHint];
+	if (_idle > 10 && _reprompts < 2 && !_drag && ![self speaking]) {
+		_reprompts++;
+		[self showHint];
+		_idle = -[self speak:_prompt after:0];
+	}
+}
+
+#pragma mark - Trees: find the letter
+
 - (void)arrangeSpots:(int)n {
 	_spacing = n == 4 ? 228 : (n == 3 ? 300 : 340);
 	for (int i = 0; i < kMaxSpots; i++) {
-		EGSpot *s = _spots[i];
+		EGLtrSpot *s = _spots[i];
 		BOOL on = i < n;
 		CGFloat x = 512 + (i - (n - 1) / 2.0) * _spacing;
 		NSArray<SKNode *> *nodes = @[ s.tree, s.animal, s.bush ];
@@ -809,202 +936,71 @@ static int sAutoLevelCursor; // autoplay cycles levels across visits
 		}
 		s.active = on;
 	}
-	_activeCount = n;
+	_spotCount = n;
 }
 
-#pragma mark - Trials
-
-- (void)startTrial {
-	_trial++;
-	if (_autoMode) _level = (sAutoLevelCursor++ % kLevelCount) + 1;
-	EGLevel L = [self levelInfo];
-
-	// A newly introduced letter always gets an errorless find-the-letter trial first.
-	_newLetter = [self maybeIntroduceLetter];
-	EGMode mode = EGFindLetter;
-	if (!_newLetter) {
-		double w[EGModeCount];
-		for (int m = 0; m < EGModeCount; m++) w[m] = L.weights[m];
-		mode = (EGMode)MAX(0, WeightedPick(w, EGModeCount));
-	}
-	int n = mode == EGRhyme ? 3 : L.choices;
-	char *letters = _letters;
-	EGAnimal *kinds = _kinds;
-	memset(_letters, 0, sizeof _letters);
-	_count = n;
-	int target = arc4random_uniform(n);
-	_targetLetter = 0;
-
-	if (mode == EGRhyme) {
-		EGAnimal pool[EGAnimalCount];
-		int pn = 0;
-		for (int a = 0; a < EGAnimalCount; a++) if (kAnimals[a].rhyme && a != _lastRhyme) pool[pn++] = (EGAnimal)a;
-		_targetAnimal = pool[arc4random_uniform(pn)];
-		_lastRhyme = _targetAnimal;
-		[self fillAnimals:kinds count:n target:target with:_targetAnimal];
-	} else {
-		char t = _newLetter ? kLetterOrder[_introduced - 1] : [self pickLetterNeedingClearAnimal:mode != EGFindLetter];
-		_targetLetter = t;
-		_lastLetter = t;
+- (void)startTreeTrial {
+	// A newly introduced letter gets an errorless, unscored first trial here.
+	_treeIntro = _pendingNew && _trial == 0;
+	[self beginTrialScored:!_treeIntro];
+	char t;
+	if (_treeIntro) {
+		t = _pendingNew;
+		_pendingNew = 0;
+		[self addKnown:t];
 		if (!_boxes[LetterKey(t)]) _boxes[LetterKey(t)] = @0;
-		if (mode == EGWhichAnimal) {
-			_targetAnimal = RandomAnimalFor(t, YES, _targetAnimal);
-			[self fillAnimals:kinds count:n target:target with:_targetAnimal];
-		} else {
-			char opts[kMaxSpots];
-			[self letterOptions:opts count:n target:t lookAlikes:L.lookAlikes];
-			_targetAnimal = RandomAnimalFor(t, mode == EGStartsWith, _targetAnimal);
-			for (int i = 0, k = 1; i < n; i++) {
-				letters[i] = i == target ? t : opts[k++];
-				kinds[i] = i == target ? _targetAnimal : RandomAnimalFor(letters[i], NO, -1);
-			}
-		}
+		_hintDelay = 0;
+		[self saveProgress];
+	} else {
+		t = [self pickKnownLetterClearOnly:NO];
 	}
-
-	_mode = mode;
-	_target = target;
-	_hinted = _wrong = _wrongLock = _autoWrongDone = NO;
-	_wrongTaps = _reprompts = 0;
-	_hintDelay = (_newLetter || L.hintDelay == 0) ? 0 : L.hintDelay;
-	_accepting = NO;
-
-	// Old animals duck down and signs fold away, then the new trees and letters appear.
-	for (EGSpot *s in _spots) {
+	_target = _lastLetter = t;
+	int n = (int)Clamp(StochRound(2 + (_level - 1) / 3), 2, kMaxSpots);
+	char opts[kMaxChoices + 1];
+	[self options:opts count:n target:t lower:NO];
+	int target = arc4random_uniform(n);
+	opts[0] = opts[target];
+	opts[target] = t;
+	for (int i = 0; i < n; i++) {
+		_treeLetters[i] = opts[i];
+		_treeKinds[i] = RandomAnimalFor(opts[i], NO, i == target ? _lastAnimal : -1);
+	}
+	_lastAnimal = _treeKinds[target];
+	[_met addObject:@(_treeKinds[target])];
+	_targetSpot = target;
+	_spotCount = n;
+	for (EGLtrSpot *s in _spots) {
 		[self sink:s];
-		s.glow.hidden = YES;
-		[s.glow removeAllActions];
 		[s.sign runAction:[SKAction scaleTo:0 duration:0.15]];
 	}
-	[self hideSky];
 	__weak EGAnimalScene *ws = self;
-	[self flow:0.35 run:^{ [ws presentTrial]; }];
+	[self flow:0.35 run:^{ [ws presentTrees]; }];
 }
 
-// n animals with distinct letters, the given one at `target`.
-- (void)fillAnimals:(EGAnimal *)kinds count:(int)n target:(int)target with:(EGAnimal)a {
-	int order[EGAnimalCount];
-	for (int i = 0; i < EGAnimalCount; i++) order[i] = i;
-	Shuffle(order, EGAnimalCount);
-	char used[kMaxSpots + 1] = {kAnimals[a].letter};
-	int u = 1, k = 0;
-	for (int i = 0; i < n; i++) {
-		if (i == target) { kinds[i] = a; continue; }
-		while (k < EGAnimalCount && strchr(used, kAnimals[order[k]].letter)) k++;
-		EGAnimal pick = k < EGAnimalCount ? (EGAnimal)order[k++] : (EGAnimal)((a + i + 1) % EGAnimalCount);
-		kinds[i] = pick;
-		used[u++] = kAnimals[pick].letter;
-	}
-}
-
-// opts[0] is the target; opts[1..n-1] are distractor letters: known letters first.
-- (void)letterOptions:(char *)opts count:(int)n target:(char)t lookAlikes:(BOOL)alike {
-	int known[kLetterCount], rest[kLetterCount], kn = 0, rn = 0;
-	for (int i = 0; i < kLetterCount; i++) {
-		if (kLetterOrder[i] == t) continue;
-		if (i < _introduced) known[kn++] = i; else rest[rn++] = i;
-	}
-	Shuffle(known, kn);
-	Shuffle(rest, rn);
-	const char *similar = LookAlikes(t);
-	char out[kMaxSpots + 1] = {t};
-	int k = 1;
-	if (alike && similar[0] && arc4random_uniform(10) < 6)
-		out[k++] = similar[arc4random_uniform((uint32_t)strlen(similar))];
-	for (int pass = 0; pass < 2 && k < n; pass++) {
-		int *list = pass == 0 ? known : rest, ln = pass == 0 ? kn : rn;
-		for (int i = 0; i < ln && k < n; i++) {
-			char c = kLetterOrder[list[i]];
-			if (strchr(out, c) || (!alike && strchr(similar, c))) continue;
-			out[k++] = c;
-		}
-	}
-	for (int i = 0; i < n; i++) opts[i] = out[i];
-}
-
-- (void)presentTrial {
-	int n = _count;
-	const char *letters = _letters;
-	const EGAnimal *kinds = _kinds;
+- (void)presentTrees {
+	int n = _spotCount;
 	[self arrangeSpots:n];
-	BOOL signs = _mode == EGFindLetter || _mode == EGStartsWith;
 	for (int i = 0; i < n; i++) {
-		EGSpot *s = _spots[i];
-		s.kind = kinds[i];
-		s.letter = signs ? letters[i] : 0;
-		s.animal.texture = [EGAnimalScene animalTexture:s.kind];
-		s.sign.hidden = !signs;
-		if (signs) {
-			s.glyph.texture = [EGAnimalScene glyphTexture:s.letter];
-			[s.sign runAction:[SKAction sequence:@[ [SKAction waitForDuration:0.08 * i],
-				[SKAction scaleTo:1.15 duration:0.16], [SKAction scaleTo:1 duration:0.1] ]]];
-		} else {
-			s.sign.xScale = s.sign.yScale = 0;
-			[self peek:s];
-		}
+		EGLtrSpot *s = _spots[i];
+		s.kind = _treeKinds[i];
+		s.letter = _treeLetters[i];
+		s.animal.texture = [EGLetterArt animal:s.kind];
+		s.glyph.texture = [EGLetterArt glyph:s.letter lower:NO];
+		[s.sign runAction:[SKAction sequence:@[ [SKAction waitForDuration:0.08 * i],
+			[SKAction scaleTo:1.15 duration:0.16], [SKAction scaleTo:1 duration:0.1] ]]];
 	}
-	if (signs) [EGSound play:@"animals_sign" volume:0.7];
-	if (_mode == EGWhichAnimal) [self showSkyLetter:_targetLetter];
-	if (_mode == EGStartsWith) [self showSkyAnimal:_targetAnimal];
-
-	NSMutableArray *lines = [NSMutableArray array];
-	if (_announceUp) [lines addObject:@"animals_level_up"];
-	if (_newLetter) [lines addObject:@"animals_new_letter"];
-	[lines addObjectsFromArray:[self promptLines]];
-	_announceUp = NO;
-	NSTimeInterval d = [self speak:lines after:0.35];
-	_accepting = YES;
-	_sincePrompt = -d;
-	_idle = -d;
-	if (_hintDelay == 0) [self showHint];
+	[EGSound play:@"animals_sign" volume:0.7];
+	[self openWith:@[ LetterLine(@"find", _target) ] before:_treeIntro ? @[ @"animals_new_letter" ] : @[]];
 }
 
-- (NSArray<NSString *> *)promptLines {
-	switch (_mode) {
-		case EGFindLetter: return @[ LetterLine(@"find", _targetLetter) ];
-		case EGWhichAnimal: return @[ LetterLine(@"which", _targetLetter) ];
-		case EGStartsWith: return @[ _wrongTaps > 1 ? Line(@"is", _targetAnimal) : Line(@"starts", _targetAnimal) ];
-		default: return @[ Line(@"rhyme", _targetAnimal) ];
-	}
-}
-
-- (void)showSkyLetter:(char)c {
-	_skyGlyph.texture = [EGAnimalScene glyphTexture:c];
-	_skyGlyph.hidden = NO;
-	_skyAnimal.hidden = YES;
-	[self popSky];
-}
-
-- (void)showSkyAnimal:(EGAnimal)a {
-	_skyAnimal.texture = [EGAnimalScene animalTexture:a];
-	_skyAnimal.hidden = NO;
-	_skyGlyph.hidden = YES;
-	[self popSky];
-}
-
-- (void)popSky {
-	[_sky removeAllActions];
-	_sky.hidden = NO;
-	_sky.xScale = _sky.yScale = 0.2;
-	[_sky runAction:[SKAction sequence:@[ [SKAction scaleTo:1.1 duration:0.18], [SKAction scaleTo:1 duration:0.1] ]]];
-}
-
-- (void)hideSky {
-	if (_sky.hidden) return;
-	__weak SKSpriteNode *ws = _sky;
-	[_sky removeAllActions];
-	[_sky runAction:[SKAction sequence:@[ [SKAction scaleTo:0 duration:0.15], [SKAction runBlock:^{ ws.hidden = YES; }] ]]];
-}
-
-#pragma mark - Animal motion
-
-- (void)lookAround:(EGSpot *)s {
+- (void)lookAround:(EGLtrSpot *)s {
 	CGFloat a = EGRand(0.1, 0.16);
 	SKAction *look = [SKAction sequence:@[ [SKAction rotateToAngle:a duration:0.5], [SKAction rotateToAngle:-a duration:0.8],
 		[SKAction rotateToAngle:0 duration:0.5], [SKAction waitForDuration:EGRand(0.4, 1.4)] ]];
 	[s.animal runAction:[SKAction repeatActionForever:look] withKey:@"look"];
 }
 
-- (void)peek:(EGSpot *)s {
+- (void)peek:(EGLtrSpot *)s {
 	if (s.state == EGPeeking) return;
 	s.state = EGPeeking;
 	[s.animal removeAllActions];
@@ -1012,11 +1008,11 @@ static int sAutoLevelCursor; // autoplay cycles levels across visits
 	SKAction *up = [SKAction moveToY:kPeekY duration:0.35];
 	up.timingMode = SKActionTimingEaseOut;
 	__weak EGAnimalScene *ws = self;
-	__weak EGSpot *wspot = s;
+	__weak EGLtrSpot *wspot = s;
 	[s.animal runAction:[SKAction sequence:@[ up, [SKAction runBlock:^{ [ws lookAround:wspot]; }] ]]];
 }
 
-- (void)sink:(EGSpot *)s {
+- (void)sink:(EGLtrSpot *)s {
 	[s.animal removeAllActions];
 	s.animal.zRotation = 0;
 	s.state = EGHidden;
@@ -1026,12 +1022,12 @@ static int sAutoLevelCursor; // autoplay cycles levels across visits
 }
 
 // Jump out and dance. `rest` is where the animal settles afterwards (kPopY = stays out).
-- (void)pop:(EGSpot *)s dances:(int)dances restAt:(CGFloat)rest {
+- (void)pop:(EGLtrSpot *)s dances:(int)dances restAt:(CGFloat)rest {
 	s.state = EGPopped;
 	[s.animal removeAllActions];
 	s.animal.zRotation = 0;
 	[EGSound play:@"rustle" volume:0.5];
-	[EGSound play:[NSString stringWithFormat:@"animals_%s", kAnimals[s.kind].name]];
+	[EGSound play:[NSString stringWithFormat:@"animals_%s", EGAnimalName(s.kind)]];
 	[self wiggle:s.tree];
 	[self burstAt:CGPointMake(s.tree.position.x, 400) color:EGRGB(80, 190, 90) count:4 texture:[EGArt dot] spread:110];
 	SKAction *jump = [SKAction moveToY:kPopY + 55 duration:0.22];
@@ -1044,9 +1040,9 @@ static int sAutoLevelCursor; // autoplay cycles levels across visits
 		SKAction *down = [SKAction moveToY:rest duration:0.35];
 		down.timingMode = SKActionTimingEaseIn;
 		__weak EGAnimalScene *ws = self;
-		__weak EGSpot *wspot = s;
+		__weak EGLtrSpot *wspot = s;
 		[steps addObjectsFromArray:@[ [SKAction waitForDuration:0.3], down, [SKAction runBlock:^{
-			EGSpot *sp = wspot;
+			EGLtrSpot *sp = wspot;
 			if (!sp) return;
 			sp.state = rest == kPeekY ? EGPeeking : EGHidden;
 			if (sp.state == EGPeeking) [ws lookAround:sp];
@@ -1055,153 +1051,24 @@ static int sAutoLevelCursor; // autoplay cycles levels across visits
 	[s.animal runAction:[SKAction sequence:steps]];
 }
 
-- (void)showHint {
-	if (_hinted) return;
-	_hinted = YES;
-	EGSpot *t = _spots[_target];
-	[EGSound play:@"animals_glow" volume:0.6];
-	BOOL signs = _mode == EGFindLetter || _mode == EGStartsWith;
-	t.glow.position = CGPointMake(t.tree.position.x, signs ? kTreeY + kSignY : kPeekY + 115);
-	t.glow.hidden = NO;
-	t.glow.alpha = 0.7;
-	[t.glow runAction:[SKAction repeatActionForever:[SKAction sequence:@[
-		[SKAction group:@[ [SKAction scaleTo:1.1 duration:0.6], [SKAction fadeAlphaTo:1 duration:0.6] ]],
-		[SKAction group:@[ [SKAction scaleTo:0.9 duration:0.6], [SKAction fadeAlphaTo:0.6 duration:0.6] ]] ]]]];
-	if (signs) {
-		if (t.state == EGHidden) [self peek:t];
-		[self bounce:t.sign];
-	} else {
-		[self bounce:t.animal];
-		if (!_sky.hidden) [self bounce:_sky];
-	}
-}
-
-#pragma mark - Answers
-
-- (void)answerRight {
-	_accepting = NO;
-	_wrongLock = NO;
-	EGSpot *s = _spots[_target];
-	BOOL unaided = !_wrong && (!_hinted || _hintDelay == 0);
-	[self recordOutcome:_wrong ? -1 : (unaided ? 1 : 0)];
-
-	[self removeActionForKey:@"animals_voice"];
-	[s.glow removeAllActions];
-	s.glow.hidden = YES;
-	[self pop:s dances:4 restAt:kPopY];
-	[EGSound play:@"sparkle" volume:0.7];
-	if (s.letter) [self bounce:s.sign];
-	if (!_sky.hidden) [self bounce:_sky];
-	[self burstAt:CGPointMake(s.tree.position.x, kPopY + 120) color:[self randomBrightColor] count:10];
-
-	NSMutableArray *lines = [NSMutableArray arrayWithObject:_mode == EGRhyme ? Line(@"rhymed", s.kind) : Line(@"is", s.kind)];
-	if (unaided && arc4random_uniform(3) == 0) [lines addObject:@[ @"yay", @"great_job", @"wow" ][arc4random_uniform(3)]];
-	NSTimeInterval d = [self speak:lines after:0.6];
-	__weak EGAnimalScene *ws = self;
-	[self flow:MAX(d, 2.4) + 0.4 run:^{
-		EGAnimalScene *ss = ws;
-		if (!ss) return;
-		if (ss->_trial >= ss->_roundLen) [ss celebrate]; else [ss startTrial];
-	}];
-}
-
-- (void)answerWrong:(EGSpot *)s {
-	_wrong = YES;
-	_wrongTaps++;
-	_wrongLock = YES;
-	BOOL signs = _mode == EGFindLetter || _mode == EGStartsWith;
-	[self pop:s dances:2 restAt:signs ? kHiddenY : kPeekY];
-	[self burstAt:CGPointMake(s.tree.position.x, kPopY + 120) color:[self randomBrightColor] count:5];
-	// The friend names its own letter (or makes its sound in rhyme trials), then the hint.
-	NSTimeInterval d = [self speak:@[ _mode == EGRhyme ? Line(@"says", s.kind) : Line(@"is", s.kind) ] after:0.6];
-	__weak EGAnimalScene *ws = self;
-	[self flow:d run:^{
-		EGAnimalScene *ss = ws;
-		if (!ss || !ss->_accepting) return;
-		ss->_wrongLock = NO;
-		[ss showHint];
-		NSTimeInterval p = [ss speak:[ss promptLines] after:0.1];
-		ss->_idle = -p;
-	}];
-}
-
-- (void)celebrate {
-	_celebrating = YES;
-	_rounds++;
-	[self saveProgress];
-	[[NSUserDefaults standardUserDefaults] synchronize];
-	[self hideSky];
-	for (int i = 0; i < _activeCount; i++) {
-		EGSpot *s = _spots[i];
-		s.glow.hidden = YES;
-		__weak EGAnimalScene *ws = self;
-		__weak EGSpot *wspot = s;
-		if (s.state != EGPopped)
-			[self after:0.35 * i run:^{ EGSpot *sp = wspot; if (sp) [ws pop:sp dances:5 restAt:kPopY]; }];
-	}
-	[self confetti];
-	[self speak:@[ @"animals_round_done" ] after:0.8];
-	__weak EGAnimalScene *ws = self;
-	[self flow:5.5 run:^{ [ws startRound]; }];
-}
-
-- (void)startRound {
-	_celebrating = NO;
-	_trial = 0;
-	for (EGSpot *s in _spots) {
-		[self sink:s];
-		[s.sign runAction:[SKAction scaleTo:0 duration:0.15]];
-	}
-	__weak EGAnimalScene *ws = self;
-	// Peekaboo! Everyone peeks out to say hello before the next round.
-	[self flow:0.5 run:^{
-		EGAnimalScene *ss = ws;
-		if (!ss) return;
-		for (int i = 0; i < ss->_activeCount; i++) [ss peek:ss->_spots[i]];
-		NSTimeInterval d = [ss speak:@[ @"animals_peekaboo" ] after:0.3];
-		[ss flow:d + 0.6 run:^{ [ws startTrial]; }];
-	}];
-}
-
-#pragma mark - Input
-
-- (EGSpot *)spotAt:(CGPoint)p {
+- (EGLtrSpot *)spotAt:(CGPoint)p {
 	if (p.y > 560) return nil;
-	for (int i = 0; i < _activeCount; i++) {
-		EGSpot *s = _spots[i];
-		if (fabs(p.x - s.tree.position.x) < _spacing / 2) return s;
+	for (int i = 0; i < _spotCount; i++) {
+		EGLtrSpot *s = _spots[i];
+		if (s.active && fabs(p.x - s.tree.position.x) < _spacing / 2) return s;
 	}
 	return nil;
 }
 
-- (void)update:(NSTimeInterval)now {
-	CGFloat dt = [self frameDelta:now];
-	if (!_accepting || _wrongLock) return;
-	_sincePrompt += dt;
-	_idle += dt;
-	if (!_hinted && _hintDelay > 0 && _sincePrompt >= _hintDelay) [self showHint];
-	if (_idle > 10 && _reprompts < 2 && ![self speaking]) {
-		_reprompts++;
-		[self showHint];
-		_idle = -[self speak:[self promptLines] after:0];
-	}
-}
-
-- (BOOL)touchBegan:(UITouch *)touch at:(CGPoint)p {
-	if (!_sky.hidden && _accepting && CGRectContainsPoint(CGRectInset(_sky.frame, -20, -20), p)) {
-		[self bounce:_sky];
-		if (!_wrongLock) _idle = -[self speak:[self promptLines] after:0];
-		return YES;
-	}
-	EGSpot *s = [self spotAt:p];
+- (BOOL)treeTouch:(CGPoint)p {
+	EGLtrSpot *s = [self spotAt:p];
 	if (!s) return NO;
-	_idle = 0;
 	if (!_accepting) {
-		// Between trials and during the party: popped friends giggle and make their sound.
+		// Between trials, popped friends giggle and make their sound.
 		if (s.state == EGPopped && ![self speaking]) {
 			[self bounce:s.animal];
 			[EGSound play:@"giggle"];
-			[EGSound play:[NSString stringWithFormat:@"animals_%s", kAnimals[s.kind].name] volume:0.8];
+			[EGSound play:[NSString stringWithFormat:@"animals_%s", EGAnimalName(s.kind)] volume:0.8];
 			[self speak:@[ Line(@"says", s.kind) ] after:0.4];
 			return YES;
 		}
@@ -1209,42 +1076,547 @@ static int sAutoLevelCursor; // autoplay cycles levels across visits
 		[EGSound play:@"rustle" volume:0.4];
 		return YES;
 	}
-	if ([_spots indexOfObject:s] == (NSUInteger)_target) {
-		[self answerRight];
-	} else if (_wrongLock || s.state == EGPopped) {
-		[self bounce:s.animal]; // already answering; don't stack another wrong pop
+	if ([_spots indexOfObject:s] == (NSUInteger)_targetSpot) {
+		EGOutcome o = [self endTrial];
+		[self removeActionForKey:@"animals_voice"];
+		[self pop:s dances:4 restAt:kPopY];
+		[EGSound play:@"sparkle" volume:0.7];
+		[self bounce:s.sign];
+		[self burstAt:CGPointMake(s.tree.position.x, kPopY + 120) color:[self randomBrightColor] count:10];
+		NSMutableArray *lines = [NSMutableArray arrayWithObject:Line(@"is", s.kind)];
+		if (s.letter != 'E' && IsNameLetter(s.letter) && arc4random_uniform(2) == 0) [lines addObject:@"animals_in_name"];
+		[lines addObjectsFromArray:[self praiseFor:o]];
+		NSTimeInterval d = [self speak:lines after:0.6];
+		__weak EGAnimalScene *ws = self;
+		[self flow:MAX(d, 2.4) + 0.4 run:^{ [ws advance]; }];
+	} else if (_lock || s.state == EGPopped) {
+		[self bounce:s.animal];
 	} else {
-		[self answerWrong:s];
+		// The wrong friend pops out happily and names its own letter; then the hint.
+		_wrong++;
+		[self pop:s dances:2 restAt:kHiddenY];
+		[self burstAt:CGPointMake(s.tree.position.x, kPopY + 120) color:[self randomBrightColor] count:5];
+		[self afterWrongSay:@[ Line(@"is", s.kind) ]];
 	}
 	return YES;
 }
 
-#pragma mark - Autoplay
+#pragma mark - Balloons: pop every balloon with the letter
 
-- (void)autoTap:(EGSpot *)s {
-	[self simulateTapAt:CGPointMake(s.tree.position.x, EGRand(150, 500))];
+- (void)startBalloons {
+	[self beginTrialScored:YES];
+	_target = _lastLetter = [self pickKnownLetterClearOnly:NO];
+	CGFloat L = _level;
+	_balloonCount = (int)Clamp(StochRound(4 + (L - 1) * 0.55), 4, kMaxBalloons);
+	_popsLeft = _auto ? 2 : (int)Clamp(StochRound(2 + (L - 1) * 0.22), 2, 4);
+	_balloonSpeed = 32 + L * 5;
+	_balloonScale = _balloonCount > 6 ? 0.8 : 0.92;
+	char opts[kMaxChoices + 1];
+	[self options:opts count:(int)Clamp(StochRound(2 + L / 3), 2, kMaxChoices) target:_target lower:NO];
+	_decoyCount = 0;
+	for (int i = 1; opts[i]; i++) _decoys[_decoyCount++] = opts[i];
+	int lanes[kMaxBalloons];
+	for (int i = 0; i < _balloonCount; i++) lanes[i] = i;
+	Shuffle(lanes, _balloonCount);
+	// Spread them up the screen. Two targets start in view (or just below it).
+	CGFloat ys[kMaxBalloons];
+	BOOL isTarget[kMaxBalloons] = {NO};
+	for (int i = 0; i < _balloonCount; i++) ys[i] = -130 + fmod(i * 0.618 + 0.2, 1.0) * 760;
+	for (int pass = 0, targets = 0; pass < 2; pass++)
+		for (int i = 0; i < _balloonCount && targets < MIN(_popsLeft, 2); i++)
+			if (!isTarget[i] && (pass ? ys[i] < 450 : ys[i] > 40 && ys[i] < 450)) { isTarget[i] = YES; targets++; }
+	for (int i = 0; i < kMaxBalloons; i++) {
+		EGLtrPiece *b = _balloons[i];
+		[b.sprite removeAllActions];
+		_live[i] = i < _balloonCount;
+		b.sprite.hidden = !_live[i];
+		if (!_live[i]) continue;
+		_laneX[i] = 200 + (lanes[i] + 0.5) * (760.0 / _balloonCount);
+		_speed[i] = _balloonSpeed * EGRand(0.85, 1.15);
+		_phase[i] = EGRand(0, 6.2);
+		[self dressBalloon:i target:isTarget[i]];
+		b.sprite.position = CGPointMake(_laneX[i], ys[i]);
+	}
+	[self openWith:@[ LetterLine(@"pop", _target) ] before:@[]];
 }
 
-// Soak test: cycles every level and trial type, taps one wrong answer in about half the
-// trials, sometimes waits for the delayed hint, taps the sky card, and taps during parties.
+- (void)dressBalloon:(int)i target:(BOOL)isTarget {
+	EGLtrPiece *b = _balloons[i];
+	char c = isTarget || !_decoyCount ? _target : _decoys[arc4random_uniform(_decoyCount)];
+	[self setPiece:b letter:c lower:NO];
+	b.sprite.color = [self pastel];
+	b.sprite.colorBlendFactor = 0.8;
+	b.sprite.xScale = b.sprite.yScale = _balloonScale;
+	b.sprite.alpha = 1;
+	b.sprite.zRotation = 0;
+	if (isTarget && _hintShown && _accepting) [self pulse:b.glow]; else [self unpulse:b.glow];
+}
+
+- (void)respawnBalloon:(int)i {
+	int visible = 0;
+	for (int k = 0; k < _balloonCount; k++)
+		if (k != i && _live[k] && _balloons[k].letter == _target && _balloons[k].sprite.position.y < 700) visible++;
+	BOOL target = _popsLeft > 0 && visible < MIN(_popsLeft, 2);
+	[self dressBalloon:i target:target];
+	_balloons[i].sprite.position = CGPointMake(_laneX[i], -130 - EGRand(0, 120));
+	_balloons[i].sprite.hidden = NO;
+	_live[i] = YES;
+}
+
+- (void)moveBalloons:(CGFloat)dt {
+	for (int i = 0; i < _balloonCount; i++) {
+		if (!_live[i]) continue;
+		SKSpriteNode *s = _balloons[i].sprite;
+		CGFloat y = s.position.y + _speed[i] * dt;
+		s.position = CGPointMake(_laneX[i] + sin(_clock * 0.9 + _phase[i]) * 16, y);
+		if (y > 768 + 130) [self respawnBalloon:i];
+	}
+}
+
+- (int)balloonAt:(CGPoint)p {
+	int best = -1;
+	CGFloat bestD = 80 * _balloonScale;
+	for (int i = 0; i < _balloonCount; i++) {
+		if (!_live[i]) continue;
+		CGPoint c = _balloons[i].sprite.position;
+		CGFloat d = EGDist(p, CGPointMake(c.x, c.y + 31 * _balloonScale));
+		if (d < bestD) { bestD = d; best = i; }
+	}
+	return best;
+}
+
+- (BOOL)balloonTouch:(CGPoint)p {
+	int i = [self balloonAt:p];
+	if (i < 0) return NO;
+	EGLtrPiece *b = _balloons[i];
+	if (_accepting && b.letter == _target) {
+		_live[i] = NO;
+		[EGSound play:@"pop"];
+		[self burstAt:b.sprite.position color:b.sprite.color count:8];
+		__weak EGAnimalScene *ws = self;
+		[b.sprite runAction:[SKAction sequence:@[
+			[SKAction group:@[ [SKAction scaleTo:_balloonScale * 1.4 duration:0.1], [SKAction fadeOutWithDuration:0.1] ]],
+			[SKAction runBlock:^{ [ws respawnBalloon:i]; }] ]]];
+		_popsLeft--;
+		if (_popsLeft > 0) {
+			[self speak:@[ LetterLine(@"l", _target) ] after:0];
+			return YES;
+		}
+		EGOutcome o = [self endTrial];
+		NSArray *lines = [@[ LetterLine(@"l", _target), @"animals_pop_done" ] arrayByAddingObjectsFromArray:[self praiseFor:o]];
+		NSTimeInterval d = [self speak:lines after:0.1];
+		[self flow:d + 0.4 run:^{ [ws advance]; }];
+		return YES;
+	}
+	[self wiggle:b.sprite];
+	[EGSound play:@"boing" volume:0.5];
+	if (_accepting && !_lock) {
+		_wrong++;
+		[self afterWrongSay:@[ LetterLine(@"that", b.letter) ]];
+	}
+	return YES;
+}
+
+#pragma mark - Choice activities (feed, mittens, sled)
+
+- (void)hideChoices {
+	for (EGLtrPiece *p in _choices) {
+		[p.sprite removeAllActions];
+		p.sprite.hidden = YES;
+	}
+}
+
+// Lay out n pieces in a row and pop them in.
+- (void)dealChoices:(NSArray<EGLtrPiece *> *)pieces count:(int)n letters:(const char *)letters lower:(BOOL)lower at:(CGPoint *)spots {
+	[self hideChoices];
+	_choices = pieces;
+	_choiceCount = n;
+	for (int i = 0; i < (int)pieces.count; i++) {
+		EGLtrPiece *p = pieces[i];
+		[p.sprite removeAllActions];
+		[self unpulse:p.glow];
+		p.sprite.hidden = i >= n;
+		if (i >= n) continue;
+		[self setPiece:p letter:letters[i] lower:lower];
+		p.home = spots[i];
+		p.sprite.position = spots[i];
+		p.sprite.zRotation = 0;
+		p.sprite.alpha = 1;
+		p.sprite.zPosition = 5;
+		p.sprite.xScale = p.sprite.yScale = 0;
+		[p.sprite runAction:[SKAction sequence:@[ [SKAction waitForDuration:0.07 * i],
+			[SKAction scaleTo:p.scale * 1.12 duration:0.15], [SKAction scaleTo:p.scale duration:0.1] ]]];
+	}
+	[EGSound play:@"animals_sign" volume:0.6];
+}
+
+// Shuffle letters so the target (letters[0]) lands at a random index; returns that index.
+static int PlaceTarget(char *letters, int n) {
+	int at = arc4random_uniform(n);
+	char t = letters[0];
+	letters[0] = letters[at];
+	letters[at] = t;
+	return at;
+}
+
+- (CGPoint)dropTarget {
+	switch (_act) {
+		case EGActFeed: return kMouth;
+		case EGActMittens: return _pairs[_slot].sprite.position;
+		case EGActSled: {
+			CGPoint s = _seats[MIN(_seat, kSeats - 1)].sprite.position;
+			return CGPointMake(_sled.position.x + s.x, _sled.position.y + s.y);
+		}
+		default: return CGPointZero;
+	}
+}
+
+// Where the question's picture is: the hungry animal, the mitten on the line, the sled seats.
+- (CGPoint)promptPoint {
+	switch (_act) {
+		case EGActFeed: return CGPointMake(kFeederAt.x, kFeederAt.y + 150);
+		case EGActMittens: return _hangers[_slot].sprite.position;
+		default: return CGPointMake(kSledAt.x - 25, kSledAt.y + kSeatY);
+	}
+}
+
+// Tapping the question's picture says the question again.
+- (BOOL)promptHit:(CGPoint)p {
+	CGPoint c = [self promptPoint];
+	switch (_act) {
+		case EGActFeed: return EGDist(p, c) < 140;
+		case EGActMittens: return EGDist(p, c) < 80;
+		case EGActSled: return fabs(p.y - c.y) < 70 && fabs(p.x - c.x) < 340;
+		default: return NO;
+	}
+}
+
+- (SKNode *)promptNode {
+	switch (_act) {
+		case EGActFeed: return _feeder;
+		case EGActMittens: return _hangers[_slot].sprite;
+		default: return _seats[MIN(_seat, kSeats - 1)].sprite;
+	}
+}
+
+- (BOOL)choiceTouch:(UITouch *)touch at:(CGPoint)p {
+	if (_drag || !_accepting) return NO;
+	if ([self promptHit:p]) {
+		[self boop:[self promptNode] scale:_act == EGActFeed ? kFeederScale : (_act == EGActMittens ? kMittenScale : 1)];
+		if (!_lock && ![self speaking]) _idle = -[self speak:_prompt after:0];
+		return YES;
+	}
+	EGLtrPiece *hit = nil;
+	CGFloat best = 85;
+	for (int i = 0; i < _choiceCount; i++) {
+		EGLtrPiece *c = _choices[i];
+		CGFloat d = EGDist(p, c.sprite.position);
+		if (!c.sprite.hidden && d < best) { best = d; hit = c; }
+	}
+	if (!hit) return NO;
+	if (_lock) {
+		[self wiggle:hit.sprite];
+		return YES;
+	}
+	_drag = hit;
+	_dragTouch = touch;
+	_dragStart = p;
+	_dragOffset = CGPointMake(hit.sprite.position.x - p.x, hit.sprite.position.y - p.y);
+	_dragMoved = NO;
+	[hit.sprite removeAllActions];
+	hit.sprite.zPosition = 20;
+	hit.sprite.xScale = hit.sprite.yScale = hit.scale * 1.08;
+	[EGSound play:@"tap" volume:0.5];
+	return YES;
+}
+
+- (void)touchMoved:(UITouch *)touch at:(CGPoint)p {
+	if (!_drag || touch != _dragTouch) return;
+	if (EGDist(p, _dragStart) > 18) _dragMoved = YES;
+	_drag.sprite.position = CGPointMake(p.x + _dragOffset.x, p.y + _dragOffset.y);
+}
+
+- (void)touchEnded:(UITouch *)touch at:(CGPoint)p {
+	if (!_drag || touch != _dragTouch) return;
+	EGLtrPiece *d = _drag;
+	_drag = nil;
+	_dragTouch = nil;
+	d.sprite.zPosition = 5;
+	d.sprite.xScale = d.sprite.yScale = d.scale;
+	// A tap answers; a drag answers only when dropped on the target.
+	BOOL dropped = _dragMoved;
+	if (!_accepting || _lock || (dropped && EGDist(d.sprite.position, [self dropTarget]) > 170)) {
+		[self sendHome:d];
+		return;
+	}
+	if (d == _choices[_correct]) [self choiceRight:d];
+	else [self choiceWrong:d dragged:dropped];
+}
+
+- (void)sendHome:(EGLtrPiece *)p {
+	SKAction *m = [SKAction moveTo:p.home duration:0.3];
+	m.timingMode = SKActionTimingEaseOut;
+	[p.sprite runAction:m];
+}
+
+- (void)choiceRight:(EGLtrPiece *)p {
+	EGOutcome o = [self endTrial];
+	SKAction *fly = [SKAction moveTo:[self dropTarget] duration:0.3];
+	fly.timingMode = SKActionTimingEaseOut;
+	NSMutableArray *lines = [NSMutableArray array];
+	__weak EGAnimalScene *ws = self;
+	__weak EGLtrPiece *wp = p;
+	dispatch_block_t land = nil;
+	if (_act == EGActFeed) {
+		[lines addObject:Line(@"is", _feedAnimal)];
+		land = ^{
+			EGAnimalScene *ss = ws;
+			if (!ss) return;
+			wp.sprite.hidden = YES;
+			[EGSound play:@"munch"];
+			[EGSound play:[NSString stringWithFormat:@"animals_%s", EGAnimalName(ss->_feedAnimal)]];
+			[ss boop:ss->_feeder scale:kFeederScale];
+			[ss burstAt:kMouth color:EGRGB(245, 200, 120) count:6 texture:[EGArt dot] spread:90];
+		};
+	} else if (_act == EGActMittens) {
+		[lines addObject:LetterLine(p.lower ? @"pair" : @"same", _target)];
+		EGLtrPiece *pair = _pairs[_slot];
+		land = ^{
+			EGAnimalScene *ss = ws;
+			if (!ss) return;
+			wp.sprite.hidden = YES;
+			[ss setPiece:pair letter:wp.letter lower:wp.lower];
+			pair.sprite.color = wp.sprite.color;
+			pair.sprite.hidden = NO;
+			pair.sprite.alpha = 1;
+			[ss boop:pair.sprite scale:kMittenScale];
+			[ss boop:ss->_hangers[ss->_slot].sprite scale:kMittenScale];
+			[EGSound play:@"sparkle" volume:0.7];
+			[ss burstAt:CGPointMake(kSlotX[ss->_slot], kLineY - 80) color:[ss randomBrightColor] count:8];
+		};
+	} else {
+		[lines addObject:LetterLine(@"l", _target)];
+		EGLtrPiece *seat = _seats[_seat];
+		_seat++;
+		land = ^{
+			EGAnimalScene *ss = ws;
+			if (!ss) return;
+			wp.sprite.hidden = YES;
+			[seat.glyph removeAllActions];
+			seat.glyph.alpha = 1;
+			[seat.sprite removeActionForKey:@"current"];
+			[ss boop:seat.sprite scale:1];
+			[EGSound play:@"animals_sign"];
+			CGPoint at = [seat.sprite.parent convertPoint:seat.sprite.position toNode:ss];
+			[ss burstAt:at color:[ss randomBrightColor] count:6];
+		};
+	}
+	[p.sprite runAction:[SKAction sequence:@[ fly, [SKAction runBlock:land] ]]];
+	[lines addObjectsFromArray:[self praiseFor:o]];
+	NSTimeInterval d = [self speak:lines after:0.4];
+	[self flow:MAX(d, 1.6) + 0.3 run:^{ [ws advance]; }];
+}
+
+- (void)choiceWrong:(EGLtrPiece *)p dragged:(BOOL)dragged {
+	_wrong++;
+	if (dragged) {
+		[self sendHome:p];
+	} else { // a little hop toward the target, then home
+		CGPoint t = [self dropTarget], h = p.home;
+		CGPoint mid = CGPointMake(h.x + (t.x - h.x) * 0.3, h.y + (t.y - h.y) * 0.3);
+		[p.sprite runAction:[SKAction sequence:@[ [SKAction moveTo:mid duration:0.18], [SKAction moveTo:h duration:0.25] ]]];
+	}
+	[self wiggle:p.sprite];
+	if (_act == EGActFeed) [self wiggle:_feeder];        // "not that one"
+	if (_act == EGActMittens) [self wiggle:_hangers[_slot].sprite];
+	NSMutableArray *lines = [NSMutableArray arrayWithObject:LetterLine(@"that", p.letter)];
+	if (_act == EGActFeed && _wrong >= 2) _prompt = @[ Line(@"is", _feedAnimal) ];       // give the answer
+	if (_act == EGActSled) _prompt = @[ LetterLine(@"find", _target) ];                  // name the letter
+	if (_act == EGActMittens && _wrong >= 2 && _lowerTrial) _prompt = @[ LetterLine(@"pair", _target) ];
+	[self afterWrongSay:lines];
+}
+
+#pragma mark - Feed: what does it start with?
+
+- (void)startFeedTrial {
+	[self beginTrialScored:YES];
+	_target = _lastLetter = [self pickKnownLetterClearOnly:YES];
+	_feedAnimal = RandomAnimalFor(_target, YES, _lastAnimal);
+	_lastAnimal = _feedAnimal;
+	[_met addObject:@(_feedAnimal)];
+	int n = (int)Clamp(StochRound(2 + (_level - 1) * 0.25), 2, 4);
+	char letters[kMaxChoices + 1];
+	[self options:letters count:n target:_target lower:NO];
+	_correct = PlaceTarget(letters, n);
+	CGPoint spots[4];
+	for (int i = 0; i < n; i++) spots[i] = CGPointMake(735 + (i - (n - 1) / 2.0) * 135, 200);
+	// The next hungry friend hops up onto the stump.
+	[_feeder removeAllActions];
+	_feeder.zRotation = 0;
+	_feeder.xScale = _feeder.yScale = kFeederScale;
+	EGAnimal next = _feedAnimal;
+	SKAction *down = [SKAction moveToY:-320 duration:_feeder.position.y > -300 ? 0.25 : 0];
+	SKAction *up = [SKAction moveToY:kFeederAt.y duration:0.35];
+	up.timingMode = SKActionTimingEaseOut;
+	__weak SKSpriteNode *wf = _feeder;
+	[_feeder runAction:[SKAction sequence:@[ down, [SKAction runBlock:^{ wf.texture = [EGLetterArt animal:next]; }], up ]]];
+	[self dealChoices:_cookies count:n letters:letters lower:NO at:spots];
+	__weak EGAnimalScene *ws = self;
+	[self flow:0.55 run:^{
+		EGAnimalScene *ss = ws;
+		[EGSound play:[NSString stringWithFormat:@"animals_%s", EGAnimalName(next)] volume:0.7];
+		[ss openWith:@[ Line(@"starts", next) ] before:@[]];
+	}];
+}
+
+#pragma mark - Mittens: find the match
+
+- (void)startMittenTrial {
+	[self beginTrialScored:YES];
+	_slot = MIN(_trial, kSlots - 1);
+	// Lowercase comes in from the middle levels; c o s w p look like their capitals, so those
+	// come first.
+	_lowerTrial = EGRand(0, 1) < Clamp((_level - 4) / 4, 0, 0.7);
+	_target = _lastLetter = (_lowerTrial && _level < 7) ? [self pickLetterFrom:"COSWP" clearOnly:NO] : [self pickKnownLetterClearOnly:NO];
+	int n = (int)Clamp(StochRound(2 + (_level - 1) * 0.3), 2, 4);
+	char letters[kMaxChoices + 1];
+	[self options:letters count:n target:_target lower:_lowerTrial];
+	_correct = PlaceTarget(letters, n);
+	CGPoint spots[4];
+	for (int i = 0; i < n; i++) spots[i] = CGPointMake(512 + (i - (n - 1) / 2.0) * 200, 200);
+	EGLtrPiece *h = _hangers[_slot];
+	[self setPiece:h letter:_target lower:NO];
+	h.sprite.color = [self pastel];
+	h.sprite.hidden = NO;
+	h.sprite.xScale = h.sprite.yScale = 0;
+	[h.sprite runAction:[SKAction sequence:@[ [SKAction scaleTo:kMittenScale * 1.15 duration:0.18], [SKAction scaleTo:kMittenScale duration:0.1] ]]];
+	[self dealChoices:_mittens count:n letters:letters lower:_lowerTrial at:spots];
+	for (int i = 0; i < n; i++) _mittens[i].sprite.color = [self pastel];
+	[self openWith:@[ LetterLine(_lowerTrial ? @"little" : @"another", _target) ] before:@[]];
+}
+
+#pragma mark - Sled: spell E-M-B-E-R
+
+- (void)resetSled {
+	[_sled removeAllActions];
+	_sled.position = kSledAt;
+	_sled.alpha = 1;
+	_seat = _auto ? 3 : 0; // autoplay skips ahead to reach the finale
+	for (int i = 0; i < kSeats; i++) {
+		EGLtrPiece *s = _seats[i];
+		[s.sprite removeAllActions];
+		[s.glyph removeAllActions];
+		s.sprite.xScale = s.sprite.yScale = 1;
+		s.glyph.alpha = i < _seat ? 1 : 0;
+	}
+}
+
+- (void)startSledTrial {
+	[self beginTrialScored:YES];
+	_target = kName[_seat];
+	CGFloat L = _level;
+	// Faint letters in the seats show the shapes at first and fade out as she improves.
+	CGFloat ghost = Clamp(0.55 - (L - 1) * 0.09, 0, 0.55);
+	for (int i = _seat; i < kSeats; i++) _seats[i].glyph.alpha = ghost;
+	SKSpriteNode *cur = _seats[_seat].sprite;
+	[cur runAction:[SKAction repeatActionForever:[SKAction sequence:@[
+		[SKAction scaleTo:1.08 duration:0.5], [SKAction scaleTo:1 duration:0.5] ]]] withKey:@"current"];
+	// At the top she says what comes next herself.
+	BOOL recall = EGRand(0, 1) < Clamp((L - 7) / 3, 0, 1) * 0.7;
+	int n = 1 + (int)Clamp(StochRound(1 + (L - 1) * 0.4), 1, kMaxChoices - 1);
+	char letters[kMaxChoices + 1];
+	[self options:letters count:n target:_target lower:NO];
+	_correct = PlaceTarget(letters, n);
+	int cells[10];
+	for (int i = 0; i < 10; i++) cells[i] = i;
+	Shuffle(cells, 10);
+	CGPoint spots[kMaxChoices];
+	for (int i = 0; i < n; i++)
+		spots[i] = CGPointMake(150 + (cells[i] % 5) * 180 + EGRand(-20, 20), (cells[i] < 5 ? 225 : 90) + EGRand(-10, 10));
+	[self dealChoices:_blocks count:n letters:letters lower:NO at:spots];
+	[self openWith:@[ recall ? @"animals_sled_next" : LetterLine(@"find", _target) ] before:@[]];
+}
+
+- (void)sledFinale {
+	_accepting = NO;
+	[self hideChoices];
+	NSMutableArray *lines = [NSMutableArray array];
+	for (int i = 0; i < kSeats; i++) [lines addObject:LetterLine(@"l", kName[i])];
+	[lines addObject:@"animals_spells_ember"];
+	__weak EGAnimalScene *ws = self;
+	NSTimeInterval d = [self speak:lines after:0.5 each:^(NSUInteger i) {
+		EGAnimalScene *ss = ws;
+		if (!ss) return;
+		if (i < kSeats) {
+			[ss boop:ss->_seats[i].sprite scale:1];
+		} else {
+			[EGSound play:@"animals_bells"];
+			for (EGLtrPiece *s in ss->_seats) [ss boop:s.sprite scale:1];
+		}
+	}];
+	SKAction *go = [SKAction moveToX:1500 duration:1.6];
+	go.timingMode = SKActionTimingEaseIn;
+	[_sled runAction:[SKAction sequence:@[ [SKAction waitForDuration:d], go ]]];
+	[self after:d run:^{ [ws burstAt:CGPointMake(600, 420) color:EGRGB(255, 220, 80) count:12]; }];
+	[self flow:d + 1.4 run:^{ [ws finishActivity]; }];
+}
+
+#pragma mark - Input
+
+- (BOOL)touchBegan:(UITouch *)touch at:(CGPoint)p {
+	_idle = 0;
+	switch (_act) {
+		case EGActTrees: return [self treeTouch:p];
+		case EGActBalloons: return [self balloonTouch:p];
+		case EGActFeed: case EGActMittens: case EGActSled: return [self choiceTouch:touch at:p];
+		default: return NO;
+	}
+}
+
+#pragma mark - Autoplay
+
+// Soak test: each visit starts on the next activity and cycles levels; about half the trials
+// get one wrong answer first, some wait for the delayed hint, and choices are both tapped and
+// dragged.
 - (void)autoPlayStep {
 	if (!_accepting) {
-		if (_activeCount && arc4random_uniform(3) == 0) [self autoTap:_spots[arc4random_uniform(_activeCount)]];
+		if (_act == EGActTrees && _spotCount && arc4random_uniform(3) == 0)
+			[self simulateTapAt:CGPointMake(_spots[arc4random_uniform(_spotCount)].tree.position.x, EGRand(150, 500))];
 		return;
 	}
-	if (_wrongLock) return;
-	if (_hintDelay > 0 && !_hinted && _trial % 3 == 1) return;
-	if (!_sky.hidden && arc4random_uniform(8) == 0) {
-		[self simulateTapAt:_sky.position];
-		return;
+	if (_lock || _drag) return;
+	if (_hintDelay > 0 && !_hintShown && _trial % 3 == 1 && _sincePrompt < _hintDelay + 0.5) return;
+	BOOL wrong = !_autoWrongDone && arc4random_uniform(2) == 0;
+	_autoWrongDone = YES;
+	if (_act == EGActTrees) {
+		int i = wrong ? (_targetSpot + 1 + arc4random_uniform(_spotCount - 1)) % _spotCount : _targetSpot;
+		[self simulateTapAt:CGPointMake(_spots[i].tree.position.x, EGRand(150, 500))];
+	} else if (_act == EGActBalloons) {
+		_autoWrongDone = NO; // decide again on the next step; balloons keep moving
+		for (int i = 0; i < _balloonCount; i++) {
+			EGLtrPiece *b = _balloons[i];
+			CGPoint c = b.sprite.position;
+			if (!_live[i] || c.y < 80 || c.y > 640 || (b.letter == _target) == wrong) continue;
+			if (wrong) _autoWrongDone = YES;
+			[self simulateTapAt:CGPointMake(c.x, c.y + 31 * _balloonScale)];
+			return;
+		}
+	} else {
+		if (arc4random_uniform(8) == 0) {
+			[self simulateTapAt:[self promptPoint]];
+			return;
+		}
+		int i = wrong ? (_correct + 1 + arc4random_uniform(_choiceCount - 1)) % _choiceCount : _correct;
+		CGPoint from = _choices[i].sprite.position, to = [self dropTarget];
+		if (wrong || arc4random_uniform(2)) {
+			[self simulateTapAt:from];
+		} else {
+			[self touchBegan:nil at:from];
+			[self touchMoved:nil at:CGPointMake((from.x + to.x) / 2, (from.y + to.y) / 2 + 60)];
+			[self touchMoved:nil at:to];
+			[self touchEnded:nil at:to];
+		}
 	}
-	if (!_autoWrongDone && arc4random_uniform(2) == 0) {
-		_autoWrongDone = YES;
-		int i = (_target + 1 + arc4random_uniform(_activeCount - 1)) % _activeCount;
-		[self autoTap:_spots[i]];
-		return;
-	}
-	[self autoTap:_spots[_target]];
 }
 
 @end
