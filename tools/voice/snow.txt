@@ -1,12 +1,93 @@
 # snow voice lines: name|text  (name = what code passes to [EGSound say:]; file becomes vo_<name>.wav)
-one|One!
-two|Two!
-three|Three!
-four|Four!
-five|Five!
-six|Six!
-seven|Seven!
-eight|Eight!
-nine|Nine!
-ten|Ten!
 snowman|Hooray! You built a snowman!
+# Counting words, one per count (also used to name a numeral).
+snow_1|One!
+snow_2|Two!
+snow_3|Three!
+snow_4|Four!
+snow_5|Five!
+snow_6|Six!
+snow_7|Seven!
+snow_8|Eight!
+snow_9|Nine!
+snow_10|Ten!
+snow_11|Eleven!
+snow_12|Twelve!
+snow_13|Thirteen!
+snow_14|Fourteen!
+snow_15|Fifteen!
+snow_16|Sixteen!
+snow_17|Seventeen!
+snow_18|Eighteen!
+snow_19|Nineteen!
+snow_20|Twenty!
+# Cardinal label after a count: the last number tells how many.
+snow_flakes_3|Three snowflakes!
+snow_flakes_4|Four snowflakes!
+snow_flakes_5|Five snowflakes!
+snow_flakes_6|Six snowflakes!
+snow_flakes_7|Seven snowflakes!
+snow_flakes_8|Eight snowflakes!
+snow_flakes_9|Nine snowflakes!
+snow_flakes_10|Ten snowflakes!
+snow_flakes_11|Eleven snowflakes!
+snow_flakes_12|Twelve snowflakes!
+snow_flakes_13|Thirteen snowflakes!
+snow_flakes_14|Fourteen snowflakes!
+snow_flakes_15|Fifteen snowflakes!
+snow_flakes_16|Sixteen snowflakes!
+snow_flakes_17|Seventeen snowflakes!
+snow_flakes_18|Eighteen snowflakes!
+snow_flakes_19|Nineteen snowflakes!
+snow_flakes_20|Twenty snowflakes!
+# Catch N: the number is named first, then counted.
+snow_catch_3|Can you catch three snowflakes?
+snow_catch_4|Can you catch four snowflakes?
+snow_catch_5|Can you catch five snowflakes?
+snow_catch_6|Can you catch six snowflakes?
+snow_catch_7|Can you catch seven snowflakes?
+snow_catch_8|Can you catch eight snowflakes?
+snow_catch_9|Can you catch nine snowflakes?
+snow_catch_10|Can you catch ten snowflakes?
+snow_catch_11|Can you catch eleven snowflakes?
+snow_catch_12|Can you catch twelve snowflakes?
+snow_catch_13|Can you catch thirteen snowflakes?
+snow_catch_14|Can you catch fourteen snowflakes?
+snow_catch_15|Can you catch fifteen snowflakes?
+snow_catch_16|Can you catch sixteen snowflakes?
+snow_catch_17|Can you catch seventeen snowflakes?
+snow_catch_18|Can you catch eighteen snowflakes?
+snow_catch_19|Can you catch nineteen snowflakes?
+snow_catch_20|Can you catch twenty snowflakes?
+# Find the numeral.
+snow_find_1|Where is number one?
+snow_find_2|Where is number two?
+snow_find_3|Where is number three?
+snow_find_4|Where is number four?
+snow_find_5|Where is number five?
+snow_find_6|Where is number six?
+snow_find_7|Where is number seven?
+snow_find_8|Where is number eight?
+snow_find_9|Where is number nine?
+snow_find_10|Where is number ten?
+snow_find_11|Where is number eleven?
+snow_find_12|Where is number twelve?
+snow_find_13|Where is number thirteen?
+snow_find_14|Where is number fourteen?
+snow_find_15|Where is number fifteen?
+snow_find_16|Where is number sixteen?
+snow_find_17|Where is number seventeen?
+snow_find_18|Where is number eighteen?
+snow_find_19|Where is number nineteen?
+snow_find_20|Where is number twenty?
+# Prompts and gentle hints.
+snow_count|Let's count the snowflakes! Tap each one.
+snow_howmany_penguins|How many penguins?
+snow_howmany_mittens|How many mittens?
+snow_howmany_trees|How many trees?
+snow_more|Which sled has more penguins?
+snow_fewer|Which sled has fewer penguins?
+snow_this_more|This sled has more!
+snow_this_fewer|This sled has fewer!
+snow_lets_count|Let's count them together.
+snow_yes|Yes!
