@@ -14,7 +14,7 @@ native Objective-C with UIKit and SpriteKit, built on Linux with Theos and insta
 
 The games have no text, no timers, and no fail states. Touch targets are 120 pt or larger.
 All art is drawn in code and rendered once into textures. Sound effects are synthesized,
-and the spoken prompts come from Piper TTS. No network access is used.
+and the spoken prompts come from Kokoro TTS. No network access is used.
 
 ## Build and install
 
@@ -80,6 +80,40 @@ idevicecrashreport -k -e crashes/                            # pull crash logs
 Put `--` before the run arguments, or idevicedebug parses `-EG...` as its own options.
 Stopping `idevicedebug` also kills the app.
 
+## Voice
+
+The spoken prompts are generated offline with [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M)
+(Apache-2.0), voice `af_heart`, and shipped as `Resources/Sounds/vo_<name>.wav`
+(22.05 kHz mono 16-bit, about 40 KB per line).
+
+```sh
+tools/gen_voice.sh             # regenerate every group in tools/voice/
+tools/gen_voice.sh snow fish   # regenerate only tools/voice/snow.txt and fish.txt
+```
+
+The first run installs the engine into `~/.cache/ember-games/<engine>` with `uv` and downloads
+the model (about 350 MB for Kokoro). After that, no network is needed.
+
+Each line in `tools/voice/<group>.txt` is `name|Text`. The game plays it with
+`[EGSound say:@"name"]`. To tune one line, add a third field, for example
+`one|One!|speed=0.8`. The keys are `speed` (1 is normal, lower is slower), `pitch` (1.03 is 3%
+higher, and also 3% faster), `gap` (pause in seconds between sentences), and for Chatterbox
+only, `exag` and `cfg`. Each sentence is synthesized on its own, so "C! C is for cow." gets a
+clear pause after the letter. Write lines the way you would say them to a toddler: short
+sentences, "!" for praise, "?" for real questions, and spelled-out numbers ("Fourteen!").
+If a word is mispronounced, add a respelling to `tools/voice_lexicon.txt`.
+
+To switch voices, set `VOICE=engine:voice`, or change the default at the top of
+`tools/gen_voice.sh`:
+
+```sh
+VOICE=kokoro:af_bella tools/gen_voice.sh            # brighter Kokoro voice
+VOICE=piper:en_US-amy-medium tools/gen_voice.sh     # the original Piper voice
+VOICE=chatterbox tools/gen_voice.sh                 # slow on CPU; chatterbox:ref.wav clones a voice
+```
+
+`docs/voice-samples/` has the same ten lines in each candidate voice, with notes.
+
 ## Project layout
 
 ```
@@ -91,7 +125,7 @@ Sources/EGMenuScene.m       home menu; the games list lives here
 Sources/EG*Scene.m          one file per game
 Resources/Sounds/           generated WAVs (committed)
 tools/gen_sounds.py         synthesizes sfx_*.wav       (uv run tools/gen_sounds.py)
-tools/gen_voice.sh          Piper TTS for vo_*.wav      (./tools/gen_voice.sh)
+tools/gen_voice.sh          offline TTS for vo_*.wav    (./tools/gen_voice.sh; lines in tools/voice/)
 tools/gen_icons.py          app icons and launch image  (uv run tools/gen_icons.py)
 ```
 
@@ -110,7 +144,7 @@ tools/gen_icons.py          app icons and launch image  (uv run tools/gen_icons.
      test.
 3. Add `[EGFooScene class]` to `+games` in `Sources/EGMenuScene.m`. The menu lays out 4 tiles
    as a 2x2 grid and 5 or 6 tiles as a 3x2 grid.
-4. For new spoken lines, add `name|Text` to `tools/gen_voice.sh`, then run it. For new
+4. For new spoken lines, add `name|Text` to `tools/voice/<game>.txt`, then run `tools/gen_voice.sh <game>`. For new
    effects, edit `tools/gen_sounds.py`.
 5. Run `./install.sh`.
 
