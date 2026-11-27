@@ -1,8 +1,107 @@
 # fish voice lines: name|text  (name = what code passes to [EGSound say:]; file becomes vo_<name>.wav)
+yum|Yum yum!
+thank_you|Thank you!
+fish_hello|Hello! The fish are hungry!
+fish_round_done|All the fish are full! Look, treasure!
+fish_new_game|Ooh! Something new!
+# Find one colour (levels 1-3), and the postnominal label used after every tap.
 fish_red|Feed the red fish!
+fish_orange|Feed the orange fish!
 fish_yellow|Feed the yellow fish!
 fish_green|Feed the green fish!
 fish_blue|Feed the blue fish!
 fish_purple|Feed the purple fish!
-yum|Yum yum!
-thank_you|Thank you!
+fish_pink|Feed the pink fish!
+fish_brown|Feed the brown fish!
+fish_grey|Feed the grey fish!
+fish_black|Feed the black fish!
+fish_white|Feed the white fish!
+fish_light_blue|Feed the light blue fish!
+fish_dark_blue|Feed the dark blue fish!
+fish_light_green|Feed the light green fish!
+fish_dark_green|Feed the dark green fish!
+fish_light_purple|Feed the light purple fish!
+fish_dark_purple|Feed the dark purple fish!
+fish_is_red|That fish is red!
+fish_is_orange|That fish is orange!
+fish_is_yellow|That fish is yellow!
+fish_is_green|That fish is green!
+fish_is_blue|That fish is blue!
+fish_is_purple|That fish is purple!
+fish_is_pink|That fish is pink!
+fish_is_brown|That fish is brown!
+fish_is_grey|That fish is grey!
+fish_is_black|That fish is black!
+fish_is_white|That fish is white!
+fish_is_light_blue|That fish is light blue!
+fish_is_dark_blue|That fish is dark blue!
+fish_is_light_green|That fish is light green!
+fish_is_dark_green|That fish is dark green!
+fish_is_light_purple|That fish is light purple!
+fish_is_dark_purple|That fish is dark purple!
+# Big and small (level 4).
+fish_big_red|Feed the big red fish!
+fish_big_orange|Feed the big orange fish!
+fish_big_yellow|Feed the big yellow fish!
+fish_big_green|Feed the big green fish!
+fish_big_blue|Feed the big blue fish!
+fish_big_pink|Feed the big pink fish!
+fish_small_red|Feed the small red fish!
+fish_small_orange|Feed the small orange fish!
+fish_small_yellow|Feed the small yellow fish!
+fish_small_green|Feed the small green fish!
+fish_small_blue|Feed the small blue fish!
+fish_small_pink|Feed the small pink fish!
+fish_this_big|That fish is big!
+fish_this_small|That fish is small!
+# Stripes and spots (level 5).
+fish_striped|Feed the stripy fish!
+fish_spotty|Feed the spotty fish!
+fish_striped_red|Feed the stripy red fish!
+fish_striped_orange|Feed the stripy orange fish!
+fish_striped_yellow|Feed the stripy yellow fish!
+fish_striped_green|Feed the stripy green fish!
+fish_striped_blue|Feed the stripy blue fish!
+fish_striped_pink|Feed the stripy pink fish!
+fish_spotty_red|Feed the spotty red fish!
+fish_spotty_orange|Feed the spotty orange fish!
+fish_spotty_yellow|Feed the spotty yellow fish!
+fish_spotty_green|Feed the spotty green fish!
+fish_spotty_blue|Feed the spotty blue fish!
+fish_spotty_pink|Feed the spotty pink fish!
+fish_this_stripes|That fish has stripes!
+fish_this_spots|That fish has spots!
+fish_no_stripes|No stripes on that one!
+fish_no_spots|No spots on that one!
+# Count by colour (level 6); the counting itself uses the snow game's one/two/three.
+fish_two_red|Feed two red fish!
+fish_two_orange|Feed two orange fish!
+fish_two_yellow|Feed two yellow fish!
+fish_two_green|Feed two green fish!
+fish_two_blue|Feed two blue fish!
+fish_two_pink|Feed two pink fish!
+fish_three_red|Feed three red fish!
+fish_three_orange|Feed three orange fish!
+fish_three_yellow|Feed three yellow fish!
+fish_three_green|Feed three green fish!
+fish_three_blue|Feed three blue fish!
+fish_three_pink|Feed three pink fish!
+fish_full|That fish is full!
+# Sorting (levels 7-8).
+fish_sort_colour|Help the fish go home! Each fish goes to the shell that is the same colour.
+fish_sort_size|Big fish go to the big shell. Small fish go to the small shell!
+fish_drag_hint|Hold a fish and slide it home!
+fish_all_home|Everyone is home!
+# Mixing (level 9): the question, a pause, then the reveal.
+fish_mix_blue_yellow|Blue and yellow make...
+fish_mix_red_yellow|Red and yellow make...
+fish_mix_red_blue|Red and blue make...
+fish_mix_red_white|Red and white make...
+fish_mix_black_white|Black and white make...
+fish_mix_blue_white|Blue and white make...
+fish_made_green|Green! Feed the green fish!
+fish_made_orange|Orange! Feed the orange fish!
+fish_made_purple|Purple! Feed the purple fish!
+fish_made_pink|Pink! Feed the pink fish!
+fish_made_grey|Grey! Feed the grey fish!
+fish_made_light_blue|Light blue! Feed the light blue fish!

@@ -10,8 +10,14 @@ native Objective-C with UIKit and SpriteKit, built on Linux with Theos and insta
   taps get a hint that teaches: the game counts the set together, names the numeral she
   tapped, or shows each sled's number. Difficulty adapts over six levels and is saved under
   `eg.snow.*` (see `docs/design/snow.md`). Effects: `uv run tools/sounds_snow.py`.
-- **Feed the Fish**: tap fish to feed them. A bubble at the top shows (and a voice names) the
-  color to look for. Every fish is happy to be fed.
+- **Feed the Fish**: a voice asks for a fish ("Feed the big blue fish!") and she taps it. Nine
+  levels go from less-common colours and near colours, through light/dark, big/small, and
+  stripes/spots, to "feed two red fish", dragging fish to shells to sort them by colour or size,
+  and colour mixing with an octopus. The game steps up or back at the end of each round and
+  saves the level in `eg.fish.level`. A wrong fish still munches happily while the voice names
+  what she picked ("That fish is pink!"). Hints then escalate to a picture in the bubble and a
+  glow on the right fish. Six tasks fill the pearls by the treasure chest, which then opens.
+  Design and sources: `docs/design/fish.md`.
 - **Ship Harbor**: drag each boat to the dock with the same color and shape. Tapping a boat
   toots its horn. A boat dropped anywhere else floats home.
 - **Animal Sounds**: animals peek out from bushes under the trees. Tap a tree and its animal
