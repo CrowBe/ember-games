@@ -3,8 +3,13 @@
 Toddler games for a jailbroken 1st-gen iPad mini (iPad2,5, iOS 9.3.5, armv7). The app is
 native Objective-C with UIKit and SpriteKit, built on Linux with Theos and installed over USB.
 
-- **Snowflake Count**: tap falling snowflakes to count 1 to 10. Each pop adds a piece to a
-  snowman, and at ten the snowman, wearing an ice tiara, dances.
+- **Snowflake Count**: numbers up to 20. Each round has five short tasks: count the
+  snowflakes, catch a given number of snowflakes, say how many penguins (or mittens, or
+  trees) there are, find a numeral, and pick the sled with more penguins. Each solved task
+  builds part of a snowman, and the finished snowman, wearing an ice tiara, dances. Wrong
+  taps get a hint that teaches: the game counts the set together, names the numeral she
+  tapped, or shows each sled's number. Difficulty adapts over six levels and is saved under
+  `eg.snow.*` (see `docs/design/snow.md`). Effects: `uv run tools/sounds_snow.py`.
 - **Feed the Fish**: tap fish to feed them. A bubble at the top shows (and a voice names) the
   color to look for. Every fish is happy to be fed.
 - **Ship Harbor**: drag each boat to the dock with the same color and shape. Tapping a boat
