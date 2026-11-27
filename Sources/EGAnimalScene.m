@@ -1302,8 +1302,7 @@ static int PlaceTarget(char *letters, int n) {
 - (BOOL)choiceTouch:(UITouch *)touch at:(CGPoint)p {
 	if (_drag || !_accepting) return NO;
 	if ([self promptHit:p]) {
-		SKNode *n = [self promptNode];
-		[self boop:n scale:fabs(n.yScale) > 0.01 ? fabs(n.yScale) : 1];
+		[self boop:[self promptNode] scale:_act == EGActFeed ? kFeederScale : (_act == EGActMittens ? kMittenScale : 1)];
 		if (!_lock && ![self speaking]) _idle = -[self speak:_prompt after:0];
 		return YES;
 	}

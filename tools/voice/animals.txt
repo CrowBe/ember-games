@@ -1,7 +1,7 @@
 # Ember's Letters voice lines: name|text  (name = what code passes to [EGSound say:]; file becomes vo_<name>.wav)
 # Letter names plus whole words only: no isolated letter sounds. The game is EGAnimalScene.
 animals_menu|Ember's letters!
-animals_intro|Hi Ember! Let's play with letters!
+animals_intro|Hello, Ember! Let's play with letters!
 animals_new_letter|Ooh, a new letter!
 animals_in_name|That letter is in your name!
 animals_round_done|Hooray, Ember! You know so many letters!

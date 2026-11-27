@@ -153,7 +153,7 @@ had introduced); after that the old keys are never read. Autoplay never saves.
 - **Rewards are the lesson.** Each right answer says the letter or the letter and word. There
   are sparkles, an occasional "Yay!" after a Solo answer, a star per activity, and confetti and
   the parade only at the end of a round.
-- **Her name.** "Hi Ember!", the sled, "E, like Ember!" on E prompts, "E is for elephant, and E
+- **Her name.** "Hello, Ember!", the sled, "E, like Ember!" on E prompts, "E is for elephant, and E
   is for Ember!", "That letter is in your name!" for M, B and R, and "Hooray, Ember!" at the end.
   The menu tile shows E M B E R on the sled, and the menu says "Ember's letters!".
 
