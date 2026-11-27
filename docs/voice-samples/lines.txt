@@ -1,0 +1,12 @@
+# Comparison lines. Regenerate one candidate with:
+#   VOICE=kokoro:af_heart OUT=docs/voice-samples/kokoro-af_heart tools/gen_voice.sh docs/voice-samples/lines.txt
+fourteen|Fourteen!
+teens|Eleven! Twelve! Thirteen! Fifteen! Twenty!
+big_blue_fish|Feed the big blue fish!
+c_cow|C! C is for cow.
+find_e|Find the letter E!
+letters|A! I! O!
+snowman|Hooray! You built a snowman!
+great_job|Great job!
+next|Which one comes next?
+duck|The duck says quack quack!
