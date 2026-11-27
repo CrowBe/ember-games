@@ -31,10 +31,15 @@ native Objective-C with UIKit and SpriteKit, built on Linux with Theos and insta
   rounds take turns. In Docks, drag each cargo boat to the dock with the same shape, and later
   the same shape and color. In Parade, add the boat that comes next in a pattern. In Sizes,
   line the boats up from small to big. In Seagull, put the seagull in, on, under, next to or
-  behind things. Each activity has five levels, saved under `eg.harbor.*`, that step up after
-  clean rounds and back down after hard ones. A wrong drop floats home while the right spot
-  glows, and after two misses a star shows the way. Design notes and sources are in
-  `docs/design/harbor.md`.
+  behind things. Each activity has its own EGSkill (`harbor.docks`, `harbor.parade`,
+  `harbor.sizes`, `harbor.seagull`), and its rules unlock gradually as the level rises. A new
+  rule is taught as "I do, we do, you do". A hand plays one example while the voice explains
+  ("Watch me! Let's say the pattern."), she then tries it with strong hints, and the round stays
+  on that rule for more practice. Patterns are read aloud ("red, blue, blue ... red, blue,
+  blue"), and successes repeat the key word ("Behind! The seagull is behind the lighthouse.").
+  A wrong drop floats home while the voice re-explains the rule and the right spot glows. After
+  two misses, the hand shows the way. Rules already taught are saved in `eg.harbor.taught`.
+  Design notes and sources are in `docs/design/harbor.md`.
 - **Animal Sounds**: early letters. Each tree has an uppercase letter sign and hides an animal
   whose name starts with that letter. "Find the letter C!" Tap the right tree and the cow jumps
   out: "C! C is for cow!" A wrong tree's animal names its own letter, and then the right tree
@@ -153,7 +158,7 @@ Sources/EGScene.{h,m}       base scene: home button, touch routing, sparkle pool
 Sources/EGArt.{h,m}         texture cache and shared drawing (snowflake, castle, eyes, ...)
 Sources/EGSound.{h,m}       lazy AVAudioPlayers; sfx_* overlap, vo_* share one channel
 Sources/EGMenuScene.m       home menu; the games list lives here
-Sources/EG*Scene.m          one file per game
+Sources/EG*Scene.m          one file per game (Ship Harbor also has EGHarbor{Art,Docks,Parade,Sizes,Seagull}.m)
 Resources/Sounds/           generated WAVs (committed)
 tools/gen_sounds.py         synthesizes sfx_*.wav       (uv run tools/gen_sounds.py)
 tools/sounds_*.py           per-game sfx_<game>_*.wav  (uv run tools/sounds_snow.py, ...)
