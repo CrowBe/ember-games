@@ -10,14 +10,19 @@ native Objective-C with UIKit and SpriteKit, built on Linux with Theos and insta
   taps get a hint that teaches: the game counts the set together, names the numeral she
   tapped, or shows each sled's number. Difficulty adapts over six levels and is saved under
   `eg.snow.*` (see `docs/design/snow.md`). Effects: `uv run tools/sounds_snow.py`.
-- **Feed the Fish**: a voice asks for a fish ("Feed the big blue fish!") and she taps it. Nine
-  levels go from less-common colours and near colours, through light/dark, big/small, and
-  stripes/spots, to "feed two red fish", dragging fish to shells to sort them by colour or size,
-  and colour mixing with an octopus. The game steps up or back at the end of each round and
-  saves the level in `eg.fish.level`. A wrong fish still munches happily while the voice names
-  what she picked ("That fish is pink!"). Hints then escalate to a picture in the bubble and a
-  glow on the right fish. Six tasks fill the pearls by the treasure chest, which then opens.
-  Design and sources: `docs/design/fish.md`.
+- **Feed the Fish**: a voice asks for a fish and she taps it. The prompts climb a ladder in
+  small steps: less-common colours, near colours, light/dark, big/small, stripes and spots,
+  then combined descriptions ("Feed the fish, with red stripes!", "Feed the yellow fish, with
+  red stripes!", "Feed the big yellow fish, with red stripes!"), and two-step instructions
+  ("Feed the big fish, then the spotty fish!"). Distractors share all but one attribute with
+  the target, so she has to use every word. Counting ("Feed three spotty fish!"), sorting
+  rounds (by colour, size, pattern, and finally colour and pattern together), and colour mixing
+  with an octopus join along the way. Difficulty uses four `EGSkill` handicaps: `fish.find`,
+  `fish.count`, `fish.sort`, and `fish.mix`. A wrong fish still munches happily while the voice
+  names what she picked ("That fish has blue stripes!"). Hints then escalate to a picture in
+  the bubble and a glow on the right fish. Six tasks fill the pearls by the treasure chest,
+  which then opens. Design and sources: `docs/design/fish.md`. Generator check:
+  `tools/test_fish.sh`.
 - **Ship Harbor**: shapes, patterns, sizes and position words, played with boats. Four short
   rounds take turns. In Docks, drag each cargo boat to the dock with the same shape, and later
   the same shape and color. In Parade, add the boat that comes next in a pattern. In Sizes,
