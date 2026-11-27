@@ -175,6 +175,8 @@ static int Partner(int spot) {
 - (void)seagullAsk {
 	_busy = NO;
 	_idle = 0;
+	_gull.placed = NO; // the demo landed it; it is hers to move now
+	_gull.misses = 0;
 	[self beginItem];
 	[self speak:_guided ? @[ @"harbor_your_turn", kSpotVoice[_spot] ] : @[ kSpotVoice[_spot] ] after:0];
 	// Support fades with the level: a glow on the place from the start (part of the easy task),
