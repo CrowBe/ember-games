@@ -1,0 +1,8 @@
+# fish voice lines: name|text  (name = what code passes to [EGSound say:]; file becomes vo_<name>.wav)
+fish_red|Feed the red fish!
+fish_yellow|Feed the yellow fish!
+fish_green|Feed the green fish!
+fish_blue|Feed the blue fish!
+fish_purple|Feed the purple fish!
+yum|Yum yum!
+thank_you|Thank you!

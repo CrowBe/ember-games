@@ -13,45 +13,12 @@ if [[ ! -x "$CACHE/.venv/bin/python" ]]; then
 fi
 [[ -f "$CACHE/$VOICE.onnx" ]] || (cd "$CACHE" && .venv/bin/python -m piper.download_voices "$VOICE")
 
-# name|text   (name must match what the Objective-C code passes to [EGSound say:])
-LINES='
-one|One!
-two|Two!
-three|Three!
-four|Four!
-five|Five!
-six|Six!
-seven|Seven!
-eight|Eight!
-nine|Nine!
-ten|Ten!
-yay|Yay!
-great_job|Great job!
-hooray|Hooray!
-you_did_it|You did it!
-wow|Wow!
-menu_snow|Snowflakes!
-menu_fish|Feed the fish!
-menu_boats|Boats!
-menu_animals|Animals!
-snowman|Hooray! You built a snowman!
-fish_red|Feed the red fish!
-fish_yellow|Feed the yellow fish!
-fish_green|Feed the green fish!
-fish_blue|Feed the blue fish!
-fish_purple|Feed the purple fish!
-yum|Yum yum!
-thank_you|Thank you!
-boats_intro|Help the boats find their home!
-toot|Toot toot!
-cow|The cow says moo!
-duck|The duck says quack quack!
-cat|The cat says meow!
-dog|The dog says woof woof!
-pig|The pig says oink oink!
-owl|The owl says hoo hoo!
-peekaboo|Peekaboo!
-'
+# Lines live in tools/voice/<group>.txt as name|text (one group per game, plus common and menu).
+# Usage: tools/gen_voice.sh            -> regenerate every group
+#        tools/gen_voice.sh snow fish  -> regenerate only those groups
+groups=("$@")
+[[ ${#groups[@]} -eq 0 ]] && groups=($(cd tools/voice && ls *.txt | sed 's/\.txt$//'))
+LINES=$(for g in "${groups[@]}"; do grep -v '^\s*#' "tools/voice/$g.txt"; done)
 tmp=$(mktemp -d)
 trap 'rm -r "$tmp"' EXIT
 while IFS='|' read -r name text; do

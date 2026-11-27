@@ -1,0 +1,12 @@
+# snow voice lines: name|text  (name = what code passes to [EGSound say:]; file becomes vo_<name>.wav)
+one|One!
+two|Two!
+three|Three!
+four|Four!
+five|Five!
+six|Six!
+seven|Seven!
+eight|Eight!
+nine|Nine!
+ten|Ten!
+snowman|Hooray! You built a snowman!

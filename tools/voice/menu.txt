@@ -1,0 +1,5 @@
+# menu voice lines: name|text  (name = what code passes to [EGSound say:]; file becomes vo_<name>.wav)
+menu_snow|Snowflakes!
+menu_fish|Feed the fish!
+menu_boats|Boats!
+menu_animals|Animals!

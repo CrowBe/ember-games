@@ -1,0 +1,3 @@
+# harbor voice lines: name|text  (name = what code passes to [EGSound say:]; file becomes vo_<name>.wav)
+boats_intro|Help the boats find their home!
+toot|Toot toot!

@@ -1,0 +1,6 @@
+# common voice lines: name|text  (name = what code passes to [EGSound say:]; file becomes vo_<name>.wav)
+yay|Yay!
+great_job|Great job!
+hooray|Hooray!
+you_did_it|You did it!
+wow|Wow!

@@ -1,0 +1,8 @@
+# animals voice lines: name|text  (name = what code passes to [EGSound say:]; file becomes vo_<name>.wav)
+cow|The cow says moo!
+duck|The duck says quack quack!
+cat|The cat says meow!
+dog|The dog says woof woof!
+pig|The pig says oink oink!
+owl|The owl says hoo hoo!
+peekaboo|Peekaboo!
