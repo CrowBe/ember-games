@@ -1,10 +1,23 @@
 # harbor voice lines: name|text  (name = what code passes to [EGSound say:]; file becomes vo_<name>.wav)
-boats_intro|Help the boats find their home!
 toot|Toot toot!
+# Teaching: the hand shows one, then it is her turn.
+harbor_watch|Watch me!
+harbor_watch_again|Let's watch again!
+harbor_your_turn|Your turn!
 # Docks: shapes, then shape and color together.
 harbor_docks_intro|Look at the shape on each boat. Take it to the dock with the same shape!
+harbor_docks_shape|Look at the shape, not the color. Find the dock with the same shape!
 harbor_docks_both|Look at the color, and the shape. Find the dock that matches both!
+harbor_find_same|Find the dock with the same shape!
+harbor_same_shape|Same shape!
 harbor_both_hint|Same color, and same shape!
+harbor_turned_intro|Some shapes are tipped over. A tipped shape is still the same shape!
+harbor_still_same|It's tipped over, but it's still the same shape!
+harbor_lookalike_intro|Look closely! Some shapes look almost the same.
+harbor_la_square|A square is the same on every side. A rectangle is long!
+harbor_la_circle|A circle is round all over. An oval is long and squashed!
+harbor_la_triangle|A triangle has three corners. A diamond has four!
+harbor_la_hexagon|A hexagon has six corners. A circle has none!
 harbor_circle|Circle!
 harbor_square|Square!
 harbor_triangle|Triangle!
@@ -14,16 +27,51 @@ harbor_rectangle|Rectangle!
 harbor_oval|Oval!
 harbor_diamond|Diamond!
 harbor_hexagon|Hexagon!
-# Boat parade: repeating patterns.
+# Boat parade: repeating patterns. Chant words are read along the row, one per boat.
+harbor_parade_listen|Here comes a boat parade! Let's say the pattern.
 harbor_pattern_intro|Here comes a boat parade! What comes next?
+harbor_pattern_watch|Watch me! Let's say the pattern.
+harbor_pattern_rule|Listen! A pattern goes again, and again.
 harbor_what_next|What comes next?
 harbor_pattern_yes|Yes! That's the pattern!
+harbor_c_red|Red|speed=1.1
+harbor_c_yellow|Yellow|speed=1.1
+harbor_c_green|Green|speed=1.1
+harbor_c_blue|Blue|speed=1.1
+harbor_c_purple|Purple|speed=1.1
+harbor_c_orange|Orange|speed=1.1
+harbor_s_circle|Circle|speed=1.15
+harbor_s_square|Square|speed=1.15
+harbor_s_triangle|Triangle|speed=1.15
+harbor_s_star|Star|speed=1.15
+harbor_s_heart|Heart|speed=1.15
+harbor_s_rectangle|Rectangle|speed=1.15
+harbor_s_oval|Oval|speed=1.15
+harbor_next_red|Red comes next!
+harbor_next_yellow|Yellow comes next!
+harbor_next_green|Green comes next!
+harbor_next_blue|Blue comes next!
+harbor_next_purple|Purple comes next!
+harbor_next_orange|Orange comes next!
+harbor_next_circle|Circle comes next!
+harbor_next_square|Square comes next!
+harbor_next_triangle|Triangle comes next!
+harbor_next_star|Star comes next!
+harbor_next_heart|Heart comes next!
+harbor_next_rectangle|Rectangle comes next!
+harbor_next_oval|Oval comes next!
 # Sizes: small to big.
 harbor_sizes_fit|Find the spot that fits each boat!
 harbor_sizes_intro|Line up the boats, from small to big!
-harbor_sizes_hint|Hmm. Is this boat small, or big?
+harbor_sizes_look|Look! Which spot is the same size?
+harbor_sizes_rule|The smallest boat goes first. Then bigger, and bigger!
+harbor_sizes_next|Now find a bigger one!
+harbor_same_size|Same size! It fits!
+harbor_sz_small|Small!
+harbor_sz_bigger|Bigger!
+harbor_sz_biggest|Biggest!
 harbor_small_big|Small, bigger, biggest!
-# Seagull: position words.
+# Seagull: position words. Echoes put the key word first.
 harbor_gull_intro|Here comes the seagull! Let's play!
 harbor_gull_in_boat|Put the seagull in the boat!
 harbor_gull_on_bridge|Put the seagull on the bridge!
@@ -32,11 +80,18 @@ harbor_gull_under_bridge|Put the seagull under the bridge!
 harbor_gull_next|Put the seagull next to the lighthouse!
 harbor_gull_bottom|Put the seagull at the bottom of the lighthouse!
 harbor_gull_behind|Put the seagull behind the lighthouse!
-harbor_echo_in_boat|In the boat!
-harbor_echo_on_bridge|On the bridge!
-harbor_echo_top|On top of the lighthouse!
-harbor_echo_under_bridge|Under the bridge!
-harbor_echo_next|Next to the lighthouse!
-harbor_echo_bottom|At the bottom of the lighthouse!
-harbor_echo_behind|Behind the lighthouse! Peekaboo!
+harbor_echo_in_boat|In! The seagull is in the boat.
+harbor_echo_on_bridge|On! The seagull is on the bridge.
+harbor_echo_top|On top! The seagull is on top of the lighthouse.
+harbor_echo_under_bridge|Under! The seagull is under the bridge.
+harbor_echo_next|Next to! The seagull is next to the lighthouse.
+harbor_echo_bottom|Bottom! The seagull is at the bottom of the lighthouse.
+harbor_echo_behind|Behind! The seagull is behind the lighthouse. Peekaboo!
+harbor_mean_in_boat|In means inside. Inside the boat!
+harbor_mean_on_bridge|On means up on top of it. On the bridge!
+harbor_mean_top|The top is way up high!
+harbor_mean_under_bridge|Under means down below. Under the bridge!
+harbor_mean_next|Next to means right beside it!
+harbor_mean_bottom|The bottom is way down low, by the door!
+harbor_mean_behind|Behind means at the back, where we can't see it!
 harbor_round_done|What a busy harbor! You did it!
