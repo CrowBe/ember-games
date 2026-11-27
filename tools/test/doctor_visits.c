@@ -199,7 +199,11 @@ static void checkClips(void) {
 	for (int n = 1; n <= 10; n++) needVoice(DrClipN(b, sizeof b, "gone", n));
 	for (int c = 0; c < 6; c++) needVoice(DrClip(b, sizeof b, "cast", kCastColors[c]));
 	for (int t = 0; t < DrTrayCount; t++) needVoice(DrClip(b, sizeof b, "try", DrToolName(t)));
-	for (int a = 0; a < DrAilmentCount; a++) { needVoice(DrClip(b, sizeof b, "ask", DrAilmentName(a))); needVoice(DrClip(b, sizeof b, "still", DrAilmentName(a))); }
+	for (int a = 0; a < DrAilmentCount; a++) {
+		if (a == DrABreak) { needVoice("doctor_ask_break_arm"); needVoice("doctor_ask_break_leg"); }
+		else needVoice(DrClip(b, sizeof b, "ask", DrAilmentName(a)));
+		needVoice(DrClip(b, sizeof b, "still", DrAilmentName(a)));
+	}
 }
 
 int main(int argc, char **argv) {
