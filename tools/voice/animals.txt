@@ -1,8 +1,94 @@
 # animals voice lines: name|text  (name = what code passes to [EGSound say:]; file becomes vo_<name>.wav)
-cow|The cow says moo!
-duck|The duck says quack quack!
-cat|The cat says meow!
-dog|The dog says woof woof!
-pig|The pig says oink oink!
-owl|The owl says hoo hoo!
-peekaboo|Peekaboo!
+# Letter names plus whole words only: no isolated letter sounds.
+animals_intro|Let's find letters with our animal friends!
+animals_peekaboo|Peekaboo!
+animals_new_letter|Ooh, a new letter!
+animals_level_up|Wow! You're getting so good at this!
+animals_round_done|Hooray! You found so many letters!
+# Find the letter (sign trials).
+animals_find_E|Find E! E, like Ember!
+animals_find_C|Find the letter C!
+animals_find_D|Find the letter D!
+animals_find_P|Find the letter P!
+animals_find_B|Find the letter B!
+animals_find_S|Find the letter S!
+animals_find_M|Find the letter M!
+animals_find_W|Find the letter W!
+animals_find_F|Find the letter F!
+animals_find_H|Find the letter H!
+animals_find_O|Find the letter O!
+# Which animal starts with the letter (first-sound trials; no O: owl doesn't start with the O sound).
+animals_which_E|Which animal starts with E, like Ember?
+animals_which_C|Which animal starts with C?
+animals_which_D|Which animal starts with D?
+animals_which_P|Which animal starts with P?
+animals_which_B|Which animal starts with B?
+animals_which_S|Which animal starts with S?
+animals_which_M|Which animal starts with M?
+animals_which_W|Which animal starts with W?
+animals_which_F|Which animal starts with F?
+animals_which_H|Which animal starts with H?
+# Letter + word: said when an animal pops out.
+animals_is_cat|C! C is for cat!
+animals_is_dog|D! D is for dog!
+animals_is_cow|C! C is for cow!
+animals_is_pig|P! P is for pig!
+animals_is_duck|D! D is for duck!
+animals_is_owl|O! O is for owl!
+animals_is_bear|B! B is for bear!
+animals_is_elephant|E! E is for elephant, and E is for Ember!
+animals_is_frog|F! F is for frog!
+animals_is_horse|H! H is for horse!
+animals_is_mouse|M! M is for mouse!
+animals_is_penguin|P! P is for penguin!
+animals_is_sheep|S! S is for sheep!
+animals_is_seal|S! S is for seal!
+animals_is_whale|W! W is for whale!
+# Animal sounds: tapping a friend who is already out.
+animals_says_cat|The cat says meow!
+animals_says_dog|The dog says woof woof!
+animals_says_cow|The cow says moo!
+animals_says_pig|The pig says oink oink!
+animals_says_duck|The duck says quack quack!
+animals_says_owl|The owl says hoo hoo!
+animals_says_bear|The bear says grrr!
+animals_says_elephant|The elephant says toot toot!
+animals_says_frog|The frog says ribbit!
+animals_says_horse|The horse says neigh!
+animals_says_mouse|The mouse says squeak squeak!
+animals_says_penguin|The penguin says squawk!
+animals_says_sheep|The sheep says baa!
+animals_says_seal|The seal says arf arf!
+animals_says_whale|The whale sings, hmmm!
+# What does <animal> start with? (picture to letter)
+animals_starts_cat|What does cat start with?
+animals_starts_dog|What does dog start with?
+animals_starts_cow|What does cow start with?
+animals_starts_pig|What does pig start with?
+animals_starts_duck|What does duck start with?
+animals_starts_bear|What does bear start with?
+animals_starts_elephant|What does elephant start with?
+animals_starts_frog|What does frog start with?
+animals_starts_horse|What does horse start with?
+animals_starts_mouse|What does mouse start with?
+animals_starts_penguin|What does penguin start with?
+animals_starts_sheep|What does sheep start with?
+animals_starts_seal|What does seal start with?
+animals_starts_whale|What does whale start with?
+# Rhyme trials.
+animals_rhyme_cat|Which animal rhymes with hat?
+animals_rhyme_pig|Which animal rhymes with wig?
+animals_rhyme_duck|Which animal rhymes with truck?
+animals_rhyme_bear|Which animal rhymes with chair?
+animals_rhyme_mouse|Which animal rhymes with house?
+animals_rhyme_sheep|Which animal rhymes with jeep?
+animals_rhyme_seal|Which animal rhymes with wheel?
+animals_rhyme_whale|Which animal rhymes with tail?
+animals_rhymed_cat|Cat and hat! They rhyme!
+animals_rhymed_pig|Pig and wig! They rhyme!
+animals_rhymed_duck|Duck and truck! They rhyme!
+animals_rhymed_bear|Bear and chair! They rhyme!
+animals_rhymed_mouse|Mouse and house! They rhyme!
+animals_rhymed_sheep|Sheep and jeep! They rhyme!
+animals_rhymed_seal|Seal and wheel! They rhyme!
+animals_rhymed_whale|Whale and tail! They rhyme!
