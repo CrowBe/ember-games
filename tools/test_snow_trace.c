@@ -9,7 +9,8 @@
 #include "EGSnowTrace.h"
 
 #define MAXP 2400
-static const float kScale = 4.4f, kStep = 3.0f;
+static float kScale = 4.4f; // single digits; two-digit numbers use 4.4 * 0.85
+static const float kStep = 3.0f;
 
 typedef struct { EGTPt pts[MAXP]; int n, starts[EGT_MAX_STROKES + 1], ns; } Path;
 
@@ -62,9 +63,10 @@ int main(void) {
 		Path p; build(&p, d);
 		printf("  %d  %d  %4d  %5.0f\n", d, p.ns, p.n, p.n * kStep);
 	}
-	for (int ti = 0; ti < 2; ti++) {
-		float tol = tols[ti];
-		printf("\ntolerance %.0f px: share of each stroke completed (min over strokes)\n", tol);
+	for (int ti = 0; ti < 4; ti++) {
+		float tol = tols[ti % 2];
+		kScale = ti < 2 ? 4.4f : 4.4f * 0.85f;
+		printf("\nscale %.2f, tolerance %.0f px: share of each stroke completed (min over strokes)\n", kScale, tol);
 		printf("digit careful wobbly fast  shortcut scribble ahead-tap\n");
 		for (int d = 0; d <= 9; d++) {
 			Path p; build(&p, d);
@@ -110,6 +112,7 @@ int main(void) {
 			if (shortcut > 0.8f) { fails++; printf("     ^ FAIL (shortcut finished a curve)\n"); }
 		}
 	}
+	kScale = 4.4f;
 	// Lift mid-stroke: the second touch starts at the follower and finishes; a touch elsewhere does nothing.
 	{
 		Path p; build(&p, 2);
