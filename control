@@ -1,0 +1,8 @@
+Package: com.ember.games
+Name: Ember Games
+Version: 0.1.0
+Architecture: iphoneos-arm
+Description: Toddler games: snow, sea, ships and animals.
+Maintainer: Ember's family
+Author: Ember's family
+Section: Games
