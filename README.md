@@ -18,8 +18,14 @@ native Objective-C with UIKit and SpriteKit, built on Linux with Theos and insta
   what she picked ("That fish is pink!"). Hints then escalate to a picture in the bubble and a
   glow on the right fish. Six tasks fill the pearls by the treasure chest, which then opens.
   Design and sources: `docs/design/fish.md`.
-- **Ship Harbor**: drag each boat to the dock with the same color and shape. Tapping a boat
-  toots its horn. A boat dropped anywhere else floats home.
+- **Ship Harbor**: shapes, patterns, sizes and position words, played with boats. Four short
+  rounds take turns. In Docks, drag each cargo boat to the dock with the same shape, and later
+  the same shape and color. In Parade, add the boat that comes next in a pattern. In Sizes,
+  line the boats up from small to big. In Seagull, put the seagull in, on, under, next to or
+  behind things. Each activity has five levels, saved under `eg.harbor.*`, that step up after
+  clean rounds and back down after hard ones. A wrong drop floats home while the right spot
+  glows, and after two misses a star shows the way. Design notes and sources are in
+  `docs/design/harbor.md`.
 - **Animal Sounds**: animals peek out from bushes under the trees. Tap a tree and its animal
   jumps out and says its sound.
 

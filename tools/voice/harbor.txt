@@ -1,3 +1,42 @@
 # harbor voice lines: name|text  (name = what code passes to [EGSound say:]; file becomes vo_<name>.wav)
 boats_intro|Help the boats find their home!
 toot|Toot toot!
+# Docks: shapes, then shape and color together.
+harbor_docks_intro|Look at the shape on each boat. Take it to the dock with the same shape!
+harbor_docks_both|Look at the color, and the shape. Find the dock that matches both!
+harbor_both_hint|Same color, and same shape!
+harbor_circle|Circle!
+harbor_square|Square!
+harbor_triangle|Triangle!
+harbor_star|Star!
+harbor_heart|Heart!
+harbor_rectangle|Rectangle!
+harbor_oval|Oval!
+harbor_diamond|Diamond!
+harbor_hexagon|Hexagon!
+# Boat parade: repeating patterns.
+harbor_pattern_intro|Here comes a boat parade! What comes next?
+harbor_what_next|What comes next?
+harbor_pattern_yes|Yes! That's the pattern!
+# Sizes: small to big.
+harbor_sizes_fit|Find the spot that fits each boat!
+harbor_sizes_intro|Line up the boats, from small to big!
+harbor_sizes_hint|Hmm. Is this boat small, or big?
+harbor_small_big|Small, bigger, biggest!
+# Seagull: position words.
+harbor_gull_intro|Here comes the seagull! Let's play!
+harbor_gull_in_boat|Put the seagull in the boat!
+harbor_gull_on_bridge|Put the seagull on the bridge!
+harbor_gull_top|Put the seagull on top of the lighthouse!
+harbor_gull_under_bridge|Put the seagull under the bridge!
+harbor_gull_next|Put the seagull next to the lighthouse!
+harbor_gull_bottom|Put the seagull at the bottom of the lighthouse!
+harbor_gull_behind|Put the seagull behind the lighthouse!
+harbor_echo_in_boat|In the boat!
+harbor_echo_on_bridge|On the bridge!
+harbor_echo_top|On top of the lighthouse!
+harbor_echo_under_bridge|Under the bridge!
+harbor_echo_next|Next to the lighthouse!
+harbor_echo_bottom|At the bottom of the lighthouse!
+harbor_echo_behind|Behind the lighthouse! Peekaboo!
+harbor_round_done|What a busy harbor! You did it!
