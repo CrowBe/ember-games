@@ -160,6 +160,25 @@ def main():
         parts.append((i * 0.07, np.sin(2 * np.pi * f * xx) * np.exp(-xx * 7) * env(m, 0.005, 0.05)))
     write("glow", seq(*parts), 0.4)
 
+    # Rabbit: rabbits are quiet, so two soft hops (a low thump with a little sniff after).
+    def thump():
+        m = int(SR * 0.16)
+        xx = np.arange(m) / SR
+        f = 140 * np.exp(-xx * 9) + 60
+        return np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-xx * 22)
+    m = int(SR * 0.09)
+    sniff = noise_band(m, 3500, 1500) * env(m, 0.01, 0.05) * 0.25
+    write("rabbit", seq((0, thump()), (0.22, thump()), (0.48, sniff), (0.6, sniff)), 0.7)
+    # Sleigh bells for the sled: a shimmer of small bright bells.
+    parts = []
+    for i in range(14):
+        m = int(SR * 0.35)
+        xx = np.arange(m) / SR
+        f = rng.uniform(2600, 3400)
+        bell = (np.sin(2 * np.pi * f * xx) + 0.5 * np.sin(2 * np.pi * f * 2.76 * xx)) * np.exp(-xx * 14)
+        parts.append((i * 0.075 + rng.uniform(0, 0.03), bell * env(m, 0.002, 0.05) * rng.uniform(0.5, 1.0)))
+    write("bells", seq(*parts), 0.45)
+
 
 if __name__ == "__main__":
     main()
