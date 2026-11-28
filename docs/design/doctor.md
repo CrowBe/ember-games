@@ -146,8 +146,8 @@ Trial: one dose or one spot-dabbing. Hinted means a nudge was needed. Missed mea
 | 5 to 6 | 3 to 8 | the number is said, nothing is shown |
 | 6.5 | up to 10 | the numeral is on the bottle label |
 | 7 to 8 | 4 to 10 | numeral and voice |
-| 8.5 | 5 to 12 | "Read the bottle! How many spoons?" The number is said only after a nudge |
-| 9 to 10 | 6 to 15 | beyond ten |
+| 8.5 | 5 to 10 | "Read the bottle! How many spoons?" The number is said only after a nudge |
+| 9 to 10 | 6 to 15 | beyond ten (12 at level 9, up to 15 at 10) |
 
 Each spoon is one tap on the docked bottle (one-to-one counting, each count said and shown as a
 numeral). When the last spoon goes in the helper says "That's three spoons! Just right!". Spots are
@@ -163,7 +163,9 @@ that is part of the level does not count against her.
 | below 2 | the right tool glows from the start, and the prompt names it ("Try the thermometer!") |
 | 2 | it glows after 6 seconds or one wrong tool; the prompt still names it |
 | 3 | it glows after 10 seconds or two wrong tools; the prompt only describes the feeling |
-| 4 and up | it glows after 14 seconds or two wrong tools; the follow-up step does not name its tool either ("Medicine helps a fever" stops being said) |
+| 4 and up | it glows after 14 seconds or two wrong tools |
+
+From 2.5 the follow-up step stops naming its tool too ("Medicine helps a fever" is no longer said).
 
 ### I do, we do, you do
 
