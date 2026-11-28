@@ -152,8 +152,7 @@ static const CGFloat kGrabShelf = 60, kGrabGood = 46, kGrabCoin = 48;
 	_hand = [self sprite:[EGShopScene handTexture] at:CGPointZero z:EGZEffects - 1];
 	_hand.anchorPoint = CGPointMake(0.41, 1 - 4.0 / 136);
 	_hand.hidden = YES;
-	_voice = [SKNode node];
-	[self addChild:_voice];
+	[self setUpSpeech];
 	_bubble = [SKNode node];
 	_bubble.position = kBubbleAt;
 	_bubble.zPosition = 30;
@@ -162,7 +161,9 @@ static const CGFloat kGrabShelf = 60, kGrabGood = 46, kGrabCoin = 48;
 
 	_phase = EGPhaseIdle;
 	_busy = YES;
-	[EGSound say:H(@"welcome")];
+	EGBurst welcome;
+	EGScriptWelcome(&welcome);
+	[self sayBurst:&welcome];
 	[self after:1.2 run:^{ [self startCustomer]; }];
 }
 
@@ -170,6 +171,7 @@ static const CGFloat kGrabShelf = 60, kGrabGood = 46, kGrabCoin = 48;
 
 - (void)update:(NSTimeInterval)now {
 	CGFloat dt = [self frameDelta:now];
+	[self tickSpeech:dt];
 	if (_busy || _demoing || _phase == EGPhaseIdle || _phase == EGPhaseArrive || _phase == EGPhaseBag) {
 		_idle = 0;
 		return;
@@ -181,7 +183,7 @@ static const CGFloat kGrabShelf = 60, kGrabGood = 46, kGrabCoin = 48;
 			[self autoHint];
 		}
 	}
-	if (_drags.count) {
+	if (_drags.count || [self speaking]) {
 		_idle = 0;
 		return;
 	}
@@ -225,8 +227,7 @@ static const CGFloat kGrabShelf = 60, kGrabGood = 46, kGrabCoin = 48;
 			if (d < bd && ![_drags.allValues containsObject:g]) { best = g; bd = d; }
 		}
 		if (best) {
-			[self hush];
-			[EGSound say:[NSString stringWithFormat:@"shop_name_%s", EGShopItem(EGShopProduct(best.product).item)->key]];
+			[self sayTouchedItem:EGShopProduct(best.product).item];
 			if (_busy) {
 				[self pop:best];
 				return YES;
@@ -246,8 +247,7 @@ static const CGFloat kGrabShelf = 60, kGrabGood = 46, kGrabCoin = 48;
 			if (d < bd) { shelf = g; bd = d; }
 		}
 		if (shelf) {
-			[self hush];
-			[EGSound say:[NSString stringWithFormat:@"shop_name_%s", EGShopItem(EGShopProduct(shelf.product).item)->key]];
+			[self sayTouchedItem:EGShopProduct(shelf.product).item];
 			[self wiggle:shelf];
 			EGGood *copy = [self takeGood:shelf.product];
 			copy.carried = YES;
@@ -296,8 +296,7 @@ static const CGFloat kGrabShelf = 60, kGrabGood = 46, kGrabCoin = 48;
 		} else if (_phase != EGPhaseScan) {
 			int d = (int)arc4random_uniform(10);
 			[self showDisplay:d coin:NO];
-			[self hush];
-			[EGSound say:[NSString stringWithFormat:@"shop_n%d", d]];
+			[self sayNumber:d];
 			[self removeActionForKey:@"blank"];
 			[self runAction:[SKAction sequence:@[ [SKAction waitForDuration:1.6], [SKAction runBlock:^{
 				if (self->_phase != EGPhaseScan && self->_phase != EGPhasePay) [self showDisplay:-1 coin:NO];

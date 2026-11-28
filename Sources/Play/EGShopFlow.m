@@ -24,41 +24,63 @@ static NSTimeInterval VoiceLength(NSString *voice) {
 	return len;
 }
 
-static NSString *Clip(int voice, NSString *base) {
-	return [NSString stringWithFormat:@"shop_%@%@", voice == EGVoiceHigh ? @"hi_" : @"lo_", base];
-}
+static double SpeechLength(void *ctx, const char *name) { return VoiceLength([NSString stringWithUTF8String:name]); }
+
+static void SpeechPlay(void *ctx, const EGUtter *u) { [(__bridge EGShopScene *)ctx speechPlay:u]; }
 
 @implementation EGShopScene (Flow)
 
 #pragma mark - Speech
 
-- (NSTimeInterval)speak:(NSArray<NSString *> *)lines after:(NSTimeInterval)t {
-	NSTimeInterval at = t;
-	for (NSString *line in lines) {
-		NSString *l = line;
-		[_voice runAction:[SKAction sequence:@[ [SKAction waitForDuration:at], [SKAction runBlock:^{ [EGSound say:l]; }] ]]];
-		at += VoiceLength(line) + 0.04;
+// Everything the shop says goes through one queue (EGShopSpeech.h), which owns the gaps and decides
+// what may interrupt what. Nothing here plays a voice clip directly.
+
+- (void)setUpSpeech { EGSpeechInit(&_speech, SpeechLength, SpeechPlay, (__bridge void *)self); }
+
+- (void)tickSpeech:(CGFloat)dt { EGSpeechAdvance(&_speech, dt); }
+
+- (BOOL)speaking { return EGSpeechBusy(&_speech); }
+
+- (NSTimeInterval)sayBurst:(const EGBurst *)b { return EGSpeechSay(&_speech, b); }
+
+- (NSTimeInterval)sayClip:(NSString *)clip class:(int)cls key:(const char *)key {
+	EGBurst b;
+	EGBurstOne(&b, cls, key, clip.UTF8String);
+	return [self sayBurst:&b];
+}
+
+- (NSTimeInterval)sayTouchedItem:(int)item {
+	EGBurst b;
+	EGScriptTouchName(item, &b);
+	return [self sayBurst:&b];
+}
+
+- (NSTimeInterval)sayNumber:(int)n {
+	EGBurst b;
+	EGScriptTouchNumber(n, &b);
+	return [self sayBurst:&b];
+}
+
+// A clip has just started: do what goes with it.
+- (void)speechPlay:(const EGUtter *)u {
+	[EGSound say:[NSString stringWithUTF8String:u->name]];
+	switch (EGTagKind(u->tag)) {
+		case EGTagHello:
+			if (_cust) {
+				[self waveAt:_cust times:2];
+				[self bounce:_cust.body];
+			}
+			break;
+		case EGTagOrder: [self orderSpoken]; break;
+		case EGTagPay: [self beginPay]; break;
+		case EGTagDisplay: [self showDisplay:EGTagVal(u->tag) coin:YES]; break;
+		case EGTagPop: {
+			NSUInteger k = (NSUInteger)EGTagVal(u->tag) - 1;
+			if (k < _popGoods.count) [self pop:_popGoods[k]];
+			break;
+		}
+		default: break;
 	}
-	return at;
-}
-
-- (NSTimeInterval)speakClips:(const EGClips *)cl after:(NSTimeInterval)t {
-	NSMutableArray *a = [NSMutableArray array];
-	for (int i = 0; i < cl->n; i++) [a addObject:[NSString stringWithUTF8String:cl->c[i]]];
-	return [self speak:a after:t];
-}
-
-- (void)hush { [_voice removeAllActions]; }
-
-// Cancel what is waiting to be said and say these now; returns when they end.
-- (NSTimeInterval)talk:(NSArray<NSString *> *)lines {
-	[self hush];
-	return [self speak:lines after:0];
-}
-
-- (NSTimeInterval)talkClips:(const EGClips *)cl {
-	[self hush];
-	return [self speakClips:cl after:0];
 }
 
 #pragma mark - Hints: rings
@@ -419,49 +441,50 @@ static SKAction *Glide(CGPoint to) {
 	[cu.arm runAction:[SKAction sequence:a] withKey:@"wave"];
 }
 
+// The customer says hello and asks in one go. The wave goes with the hello and the picture bubble pops
+// as the order begins (orderSpoken, from the clip's tag); then it is quiet and her turn.
 - (void)greet {
 	const EGCritter *c = ShopCritter(_critter);
-	[self waveAt:_cust times:2];
-	[EGSound say:Clip(c->voice, @"hello")];
-	[self bounce:_cust.body];
-	[self after:1.3 run:^{ [self giveOrder]; }];
+	EGBurst b;
+	BOOL hello = !(_guided && _order.lines > 1);
+	EGScriptGreet(&_order, c->voice, hello, &b);
+	if (!hello) {
+		[self waveAt:_cust times:2];
+		[self bounce:_cust.body];
+	}
+	[self sayBurst:&b];
 }
 
-// The customer asks: the bubble pops up with pictures and the voice says it.
-- (void)giveOrder {
-	const EGCritter *c = ShopCritter(_critter);
+- (void)orderSpoken {
 	[self buildBubble];
 	[EGSound play:@"pop" volume:0.6];
 	_phase = EGPhaseFetch;
 	_idle = 0;
 	_idleNudges = 0;
-	EGClips ask = { .n = 0 };
-	EGShopAsk(&_order, c->voice, &ask);
-	NSTimeInterval end = [self talkClips:&ask];
-	BOOL demo = _guided && _focus != EGFocusMoney && ![self isMoreDemo];
-	if (demo) {
-		_busy = NO;
-		NSString *key = [self variantKey];
-		NSString *line = H(@"demo_count");
-		if ([key isEqualToString:@"count.dots"]) line = H(@"demo_dots");
-		else if ([key isEqualToString:@"count.two"]) line = H(@"demo_two");
-		else if ([key isEqualToString:@"count.numeral"]) line = H(@"demo_numeral");
-		else if ([key isEqualToString:@"find.name"]) line = H(@"demo_find");
-		else if ([key isEqualToString:@"find.colour"]) line = H(@"demo_colour");
-		else if ([key isEqualToString:@"find.anycolour"]) line = H(@"demo_anycolour");
-		else if ([key isEqualToString:@"find.size"]) line = H(@"demo_size");
-		else if ([key isEqualToString:@"find.category"]) line = H(@"demo_category");
-		else if ([key isEqualToString:@"find.combo"]) line = H(@"demo_combo");
-		NSTimeInterval t = [self speak:@[ line ] after:end + 0.3];
-		_demoing = YES;
-		[self handDoNextAfter:t + 0.1 done:^{
-			[self markTaught:[self variantKey]];
-			[self talk:@[ H(@"your_turn") ]];
-			[self startGuidedHints];
-		}];
-	} else {
-		_busy = NO;
+	_busy = NO;
+	if (!(_guided && _focus != EGFocusMoney && ![self isMoreDemo])) return;
+	// The first time a rung comes up, the helper says what to watch for and a hand does the first step.
+	const char *clip = EGScriptDemoClip([self variantKey].UTF8String);
+	NSTimeInterval end = EGSpeechRemaining(&_speech);
+	if (clip) {
+		EGBurst d;
+		EGScriptDemo(clip, &d);
+		end = [self sayBurst:&d];
 	}
+	_demoing = YES;
+	[self handDoNextAfter:end + 0.3 done:^{
+		[self markTaught:[self variantKey]];
+		if (!self->_busy) {   // a hand that finished the whole order leaves nothing for her turn
+			[self sayYourTurn];
+			[self startGuidedHints];
+		}
+	}];
+}
+
+- (void)sayYourTurn {
+	EGBurst b;
+	EGScriptYourTurn(&b);
+	[self sayBurst:&b];
 }
 
 // The "one more" rung is demonstrated when the extra is asked for, not at the start.
@@ -521,14 +544,10 @@ static SKAction *Glide(CGPoint to) {
 			[self refreshBubble];
 			[self hideRings];
 			EGLine *l = &_order.line[a.line];
-			NSTimeInterval end;
-			if (_focus == EGFocusCount) {
-				end = [self talk:@[ [NSString stringWithFormat:@"shop_n%d", l->have] ]];
-			} else {
-				EGClips cl = { .n = 0 };
-				EGShopNarrate(l->want, g.product, &cl);
-				end = [self talkClips:&cl];
-			}
+			EGBurst say;
+			if (_focus == EGFocusCount) EGScriptCount(l->have, &say);
+			else EGScriptNarrate(l->want, g.product, &say);
+			NSTimeInterval end = [self sayBurst:&say];
 			if (EGShopComplete(&_order)) {
 				[self fetchCompleteAfter:end];
 			} else if (_guided && _focus != EGFocusMoney) {
@@ -540,10 +559,10 @@ static SKAction *Glide(CGPoint to) {
 			[self noteHint];
 			[self sendHome:g];
 			EGLine *l = &_order.line[a.line];
-			EGClips cl = { .n = 0 };
-			EGShopTooMany(l->count + 1, l->count, voice, &cl);
-			NSTimeInterval end = [self talkClips:&cl];
-			[self countTogether:a.line after:end + 0.15];
+			EGBurst say;
+			EGScriptTooMany(l->count, voice, &say);
+			[self sayBurst:&say];
+			[self countTogether:a.line];
 			break;
 		}
 		default: {
@@ -551,9 +570,9 @@ static SKAction *Glide(CGPoint to) {
 			_wrongs++;
 			[self sendHome:g];
 			EGLine *l = &_order.line[a.line];
-			EGClips cl = { .n = 0 };
-			EGShopWrong(l->want, g.product, a.why, voice, &cl);
-			NSTimeInterval end = [self talkClips:&cl];
+			EGBurst say;
+			EGScriptWrong(l->want, g.product, a.why, voice, &say);
+			NSTimeInterval end = [self sayBurst:&say];
 			[self revealLine:a.line];
 			[self after:0.4 run:^{ if (self->_phase == EGPhaseFetch) [self ringProducts:[self acceptedProducts:a.line]]; }];
 			// A second miss: the hand shows the way.
@@ -568,19 +587,13 @@ static SKAction *Glide(CGPoint to) {
 }
 
 // Count the line's goods on the counter together, one by one, after "I only need three".
-- (void)countTogether:(int)line after:(NSTimeInterval)t {
-	int k = 0;
-	for (EGGood *g in _counter) {
-		if (!EGShopAccepts(_order.line[line].want, g.product)) continue;
-		k++;
-		NSString *clip = [NSString stringWithFormat:@"shop_n%d", k];
-		__weak EGGood *wg = g;
-		NSTimeInterval at = t + (k - 1) * 0.62;
-		[_voice runAction:[SKAction sequence:@[ [SKAction waitForDuration:at], [SKAction runBlock:^{
-			[EGSound say:clip];
-			[self pop:wg];
-		}] ]]];
-	}
+- (void)countTogether:(int)line {
+	NSMutableArray<EGGood *> *goods = [NSMutableArray array];
+	for (EGGood *g in _counter) if (EGShopAccepts(_order.line[line].want, g.product)) [goods addObject:g];
+	_popGoods = goods;
+	EGBurst say;
+	EGScriptCountTogether((int)goods.count, &say);
+	[self sayBurst:&say];
 }
 
 // After a miss on a line that was only an outline, a swatch or a question mark, show the thing.
@@ -592,19 +605,19 @@ static SKAction *Glide(CGPoint to) {
 	[self buildBubble];
 }
 
+// The order is on the counter. The last count is the answer, so there is no praise to talk over it:
+// a sparkle, a moment of quiet, and then the next thing to do.
 - (void)fetchCompleteAfter:(NSTimeInterval)t {
 	_busy = YES;
 	_hintAt = 0;
 	[self hideRings];
 	BOOL more = _order.more && !_order.moreAsked;
 	if (!more && _focus != EGFocusMoney) [self endTrial];
-	[self after:t + 0.1 run:^{
-		NSArray *praise = @[ @"yay", @"great_job", @"wow" ];
-		[EGSound say:praise[arc4random_uniform((uint32_t)praise.count)]];
+	[self after:t + 0.15 run:^{
 		[EGSound play:@"sparkle" volume:0.7];
 		[self burstAt:kBubbleAt color:EGRGB(255, 215, 60) count:10];
 	}];
-	[self after:t + 1.5 run:^{
+	[self after:t + 0.7 run:^{
 		if (more) [self askMore]; else [self beginScan];
 	}];
 }
@@ -613,25 +626,32 @@ static SKAction *Glide(CGPoint to) {
 	const EGCritter *c = ShopCritter(_critter);
 	EGShopAskMore(&_order);
 	[self buildBubble];
-	[self talk:@[ Clip(c->voice, @"one_more") ]];
-	NSTimeInterval end = VoiceLength(Clip(c->voice, @"one_more"));
+	EGBurst say;
+	EGScriptMore(c->voice, &say);
+	[self sayBurst:&say];
 	_busy = NO;
 	if (_guided && [self wantsDemo:@"count.more"]) {
-		NSTimeInterval t = [self speak:@[ H(@"demo_more") ] after:end + 0.3];
+		EGBurst d;
+		EGScriptDemo(EGScriptDemoClip("count.more"), &d);
+		NSTimeInterval t = [self sayBurst:&d];
 		_demoing = YES;
-		[self handDoNextAfter:t + 0.1 done:^{
+		[self handDoNextAfter:t + 0.3 done:^{
 			[self markTaught:@"count.more"];
-			[self talk:@[ H(@"your_turn") ]];
-			[self startGuidedHints];
+			if (!self->_busy) {
+				[self sayYourTurn];
+				[self startGuidedHints];
+			}
 		}];
 	}
 }
 
 #pragma mark - Scanning
 
+// The scan beat: the scanner glows and pulses and the helper says "Now scan!" once. The first time
+// (mech.scan) the hand does it instead and the line is "Watch me scan!".
 - (void)beginScan {
 	_phase = EGPhaseScan;
-	_busy = YES;
+	_busy = NO;
 	_scanCount = 0;
 	_runTotal = 0;
 	_idle = 0;
@@ -639,39 +659,23 @@ static SKAction *Glide(CGPoint to) {
 	[self showDisplay:0 coin:_order.priced];
 	SKAction *pulse = [SKAction sequence:@[ [SKAction scaleTo:1.06 duration:0.5], [SKAction scaleTo:1 duration:0.5] ]];
 	[_scanner runAction:[SKAction repeatActionForever:pulse] withKey:@"pulse"];
-	NSTimeInterval t = [self talk:@[ H(@"scan_them") ]];
+	[self ringNext];
+	EGBurst say;
 	if ([self wantsDemo:@"mech.scan"]) {
-		_busy = NO;
-		NSTimeInterval d = [self speak:@[ H(@"demo_scan") ] after:t + 0.2];
+		EGScriptDemo(EGScriptDemoClip("mech.scan"), &say);
+		NSTimeInterval d = [self sayBurst:&say];
 		_demoing = YES;
-		[self handDoNextAfter:d + 0.1 done:^{
+		[self handDoNextAfter:d + 0.3 done:^{
 			[self markTaught:@"mech.scan"];
-			if (self->_phase == EGPhaseScan) {
-				[self talk:@[ H(@"your_turn") ]];
+			if (self->_phase == EGPhaseScan && !self->_busy) {
+				[self sayYourTurn];
 				[self ringNext];
 			}
 		}];
 	} else {
-		[self after:t + 0.1 run:^{
-			self->_busy = NO;
-			self->_idle = 0;
-		}];
+		EGScriptScan(&say);
+		[self sayBurst:&say];
 	}
-}
-
-- (NSTimeInterval)countOnFrom:(int)from to:(int)to {
-	[self hush];
-	NSTimeInterval at = 0;
-	for (int v = from + 1; v <= to; v++) {
-		NSString *clip = [NSString stringWithFormat:@"shop_n%d", v];
-		int val = v;
-		[_voice runAction:[SKAction sequence:@[ [SKAction waitForDuration:at], [SKAction runBlock:^{
-			[EGSound say:clip];
-			[self showDisplay:val coin:YES];
-		}] ]]];
-		at += VoiceLength(clip) + 0.04;
-	}
-	return at;
 }
 
 - (void)tapScanner {
@@ -714,14 +718,17 @@ static SKAction *Glide(CGPoint to) {
 	g.tick.hidden = NO;
 	[self layoutCounter:YES];
 	[self hideRings];
-	NSTimeInterval end;
+	// Prices are counted on out loud ("two ... three, four, five"). Plain goods only tick the display:
+	// they were counted when they landed, and the till is about to count the coins.
+	NSTimeInterval end = EGSpeechRemaining(&_speech);
 	if (_order.priced) {
 		int price = EGShopPriceOf(g.product);
-		end = [self countOnFrom:_runTotal to:_runTotal + price];
+		EGBurst say;
+		EGScriptCountOn(_runTotal, _runTotal + price, &say);
+		end = [self sayBurst:&say];
 		_runTotal += price;
 	} else {
 		[self showDisplay:_scanCount coin:NO];
-		end = [self talk:@[ [NSString stringWithFormat:@"shop_n%d", MIN(12, _scanCount)] ]];
 	}
 	if (_scanCount >= (int)_counter.count) [self scanDoneAfter:end];
 }
@@ -735,10 +742,11 @@ static SKAction *Glide(CGPoint to) {
 	[self after:t + 0.3 run:^{
 		[EGSound play:@"shop_kaching"];
 		[self showDisplay:self->_order.total coin:YES];
-		EGClips price = { .n = 0 };
-		EGShopSayPrice(self->_order.total, &price);
-		NSTimeInterval e = [self talkClips:&price];
-		[self after:e + 0.3 run:^{ [self beginPay]; }];
+		// The till asks for the coins and the customer answers; beginPay runs as "Here you go!" starts.
+		const EGCritter *c = ShopCritter(self->_critter);
+		EGBurst say;
+		EGScriptPrice(self->_order.total, c->voice, &say);
+		[self sayBurst:&say];
 	}];
 }
 
@@ -749,7 +757,6 @@ static SKAction *Glide(CGPoint to) {
 	_paid = 0;
 	_idle = 0;
 	_idleNudges = 0;
-	const EGCritter *c = ShopCritter(_critter);
 	[self openTray:YES];
 	if ([self needsOK]) {
 		_okButton.hidden = NO;
@@ -757,33 +764,32 @@ static SKAction *Glide(CGPoint to) {
 		[_okButton setScale:0.2];
 		[_okButton runAction:[SKAction scaleTo:1 duration:0.25]];
 	}
-	[self talk:@[ Clip(c->voice, @"here_you_go") ]];
 	[self spawnCoins:_order.pile from:CGPointMake(_cust.position.x + 40, 400)];
 	NSTimeInterval ready = 0.9 + _order.pile * 0.2 + 0.4;
 	int n;
 	BOOL variantDemo = _focus == EGFocusMoney && EGShopVariants(_focus, &n)[_variant].demo && _guided;
 	BOOL mech = [self wantsDemo:@"mech.coin"];
+	// The coins are down: they and the drawer glow, and it is quiet unless this is a first time.
 	[self after:ready run:^{
+		self->_busy = NO;
+		self->_idle = 0;
 		if (!(variantDemo || mech)) {
-			self->_busy = NO;
-			self->_idle = 0;
 			if (self->_guided && self->_focus == EGFocusMoney) [self startGuidedHints];
+			else [self ringNext];
 			return;
 		}
-		self->_busy = NO;
 		NSString *key = [self variantKey];
-		NSString *line = H(@"demo_coin");
-		if (variantDemo) {
-			if ([key isEqualToString:@"money.pile"]) line = H(@"demo_pile");
-			else if ([key isEqualToString:@"money.total"]) line = H(@"demo_total");
-		}
-		NSTimeInterval d = [self talk:@[ line ]];
+		const char *clip = EGScriptDemoClip(variantDemo ? key.UTF8String : "mech.coin");
+		if (!clip) clip = EGScriptDemoClip("mech.coin");
+		EGBurst say;
+		EGScriptDemo(clip, &say);
+		NSTimeInterval d = [self sayBurst:&say];
 		self->_demoing = YES;
-		[self handDoNextAfter:d + 0.2 done:^{
+		[self handDoNextAfter:d + 0.3 done:^{
 			[self markTaught:@"mech.coin"];
 			if (variantDemo) [self markTaught:key];
-			if (self->_phase == EGPhasePay) {
-				[self talk:@[ H(@"your_turn") ]];
+			if (self->_phase == EGPhasePay && !self->_busy) {
+				[self sayYourTurn];
 				self->_hintAt = 4;
 				self->_hintClock = 0;
 				self->_hintFired = NO;
@@ -819,14 +825,18 @@ static SKAction *Glide(CGPoint to) {
 	[c runAction:in withKey:@"move"];
 	[EGSound play:@"shop_drop"];
 	[self hideRings];
-	NSTimeInterval end = [self talk:@[ [NSString stringWithFormat:@"shop_n%d", _paid] ]];
+	EGBurst count;
+	EGScriptCount(_paid, &count);
+	NSTimeInterval end = [self sayBurst:&count];
 	if (![self needsOK]) {
 		// The customer put down exactly the price: when the last coin is in, that's it.
 		if (_paid >= _order.total) [self payDoneAfter:end];
 		else if (_guided) [self after:end run:^{ [self ringNext]; }];
 	} else if (_paid == _order.total && _guided) {
 		[self after:end run:^{
-			[self talk:@[ H(@"press_ok") ]];
+			EGBurst say;
+			EGScriptPressOK(&say);
+			[self sayBurst:&say];
 			[self ringNext];
 		}];
 	} else if (_guided) {
@@ -847,10 +857,10 @@ static SKAction *Glide(CGPoint to) {
 	[self noteHint];
 	const EGCritter *c = ShopCritter(_critter);
 	if (_paid > _order.total) {
-		// Too many: "Oops, that's four! I only need three." One coin at a time comes back out.
-		EGClips cl = { .n = 0 };
-		EGShopTooMany(_paid, _order.total, c->voice, &cl);
-		NSTimeInterval end = [self talkClips:&cl];
+		// Too many: "Oops, I only need three!" One coin at a time comes back out.
+		EGBurst say;
+		EGScriptTooMany(_order.total, c->voice, &say);
+		NSTimeInterval end = [self sayBurst:&say];
 		_busy = YES;
 		NSMutableArray<EGCoin *> *paidCoins = [NSMutableArray array];
 		for (EGCoin *k in _coins) if (k.paid) [paidCoins addObject:k];
@@ -866,13 +876,16 @@ static SKAction *Glide(CGPoint to) {
 		}
 		[self after:end + 0.4 + extra * 0.35 run:^{
 			self->_busy = NO;
-			NSTimeInterval e2 = [self talk:@[ H(@"count_together") ]];
-			(void)e2;
-			if (self->_guided) [self ringNext];
+			EGBurst ok;
+			EGScriptPressOK(&ok);
+			[self sayBurst:&ok];
+			[self ringNext];
 		}];
 	} else {
-		// Not enough yet: count together, and she takes the next coin.
-		NSTimeInterval end = [self talk:@[ H(@"count_together") ]];
+		// Not enough yet: "I need three coins, please!", and she takes the next one.
+		EGBurst say;
+		EGScriptNeedCoins(_order.total, c->voice, &say);
+		NSTimeInterval end = [self sayBurst:&say];
 		[self after:end run:^{ [self ringNext]; }];
 	}
 }
@@ -893,7 +906,9 @@ static SKAction *Glide(CGPoint to) {
 			SKAction *away = [SKAction group:@[ [SKAction moveTo:CGPointMake(self->_cust.position.x + 40, 380) duration:0.5], [SKAction fadeOutWithDuration:0.5] ]];
 			[k runAction:away withKey:@"move"];
 		}
-		[self talk:@[ Clip(c->voice, @"thank_you") ]];
+		EGBurst say;
+		EGScriptThanks(c->voice, &say);
+		[self sayBurst:&say];
 	}];
 	[self after:t + 1.3 run:^{
 		[self openTray:NO];
@@ -935,7 +950,9 @@ static SKAction *Glide(CGPoint to) {
 		[self hideBubble];
 		[self showDisplay:-1 coin:NO];
 		[self waveAt:self->_cust times:3];
-		[EGSound say:Clip(c->voice, @"bye")];
+		EGBurst say;
+		EGScriptBye(c->voice, &say);
+		[self sayBurst:&say];
 	}];
 	// The customer picks up the bag and walks out; the door bell rings again.
 	[self after:bagged + 1.4 run:^{
@@ -988,7 +1005,11 @@ static SKAction *Glide(CGPoint to) {
 	for (SKSpriteNode *l in _lamps) {
 		[l runAction:[SKAction repeatAction:[SKAction sequence:@[ [SKAction scaleTo:1.3 duration:0.18], [SKAction scaleTo:0.85 duration:0.18] ]] count:8]];
 	}
-	[self after:1.0 run:^{ [EGSound say:H(@"celebrate")]; }];
+	[self after:1.0 run:^{
+		EGBurst say;
+		EGScriptCelebrate(&say);
+		[self sayBurst:&say];
+	}];
 	[self after:6.2 run:^{
 		for (SKSpriteNode *l in self->_lamps) l.color = EGRGB(150, 100, 60);
 		[self startCustomer];
@@ -1001,40 +1022,47 @@ static SKAction *Glide(CGPoint to) {
 	if (!_cust) return;
 	const EGCritter *c = ShopCritter(_critter);
 	[self bounce:_cust.body];
+	EGBurst say;
 	if (_phase == EGPhaseFetch && !_bubble.hidden && !_demoing) {
 		// Tap the customer or the bubble to hear the order again.
-		EGClips ask = { .n = 0 };
-		EGShopAsk(&_order, c->voice, &ask);
-		[self talkClips:&ask];
+		EGScriptReask(&_order, c->voice, &say);
+		[self sayBurst:&say];
 		return;
 	}
 	[self waveAt:_cust times:1];
-	[self talk:@[ Clip(c->voice, @"hello") ]];
+	EGScriptTouchHello(c->voice, &say);
+	[self sayBurst:&say];
 }
 
-// Nothing has happened for a while. First the order again, then a glow, and finally the hand.
+// The request to repeat when she has gone quiet: the same short one the beat began with.
+- (void)repeatRequest {
+	const EGCritter *c = ShopCritter(_critter);
+	EGBurst say;
+	switch (_phase) {
+		case EGPhaseFetch: EGScriptReask(&_order, c->voice, &say); break;
+		case EGPhaseScan: EGScriptScan(&say); break;
+		default:
+			if ([self needsOK] && _paid >= _order.total) EGScriptPressOK(&say);
+			else EGScriptPriceAgain(_order.total, &say);
+			break;
+	}
+	[self sayBurst:&say];
+}
+
+// Nothing has happened for a while. The same request again (with a glow), then a bigger glow, and
+// finally the hand.
 - (void)idleNudge {
 	if (_phase != EGPhaseFetch && _phase != EGPhaseScan && _phase != EGPhasePay) return;
 	_idleNudges++;
 	int level = MIN(_idleNudges, 3);
-	const EGCritter *c = ShopCritter(_critter);
 	switch (level) {
 		case 1:
-			if (_phase == EGPhaseFetch) {
-				EGClips ask = { .n = 0 };
-				EGShopAsk(&_order, c->voice, &ask);
-				[self talkClips:&ask];
-			} else if (_phase == EGPhaseScan) {
-				[self talk:@[ H(@"scan_them") ]];
-				[self ringNext];
-			} else {
-				[self talk:@[ H(@"put_coins") ]];
-				[self ringNext];
-			}
+			[self repeatRequest];
+			if (_phase != EGPhaseFetch) [self ringNext];
 			break;
 		case 2:
 			[self noteHint];
-			[self talk:@[ H(@"look_here") ]];
+			[self repeatRequest];
 			[self ringNext];
 			break;
 		default:

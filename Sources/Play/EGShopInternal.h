@@ -3,9 +3,7 @@
 #import "EGShopScene.h"
 #import "EGSkill.h"
 #import "EGShopModel.h"
-
-// H(@"watch_me") is the helper's clip shop_watch_me (tools/test_shop.sh checks each exists).
-#define H(s) @"shop_" s
+#import "EGShopScript.h"
 
 // Where things are (scene points, origin bottom left). The counter's far edge is y 262; the
 // customer stands behind it on the right, and the shelves fill the left.
@@ -83,7 +81,9 @@ const EGCritter *ShopCritter(int kind);
 	NSMutableDictionary<NSValue *, NSValue *> *_dragStarts;
 	NSArray<SKSpriteNode *> *_rings;
 	SKSpriteNode *_hand, *_scanner, *_scanLine, *_tillBody, *_tray, *_display, *_displayCoin, *_bag, *_bell, *_sign, *_okButton;
-	SKNode *_voice, *_bubble, *_bunting;
+	SKNode *_bubble, *_bunting;
+	EGSpeech _speech;                     // everything the shop says goes through this queue
+	NSArray<EGGood *> *_popGoods;         // the goods a counted run bounces, in order
 	NSMutableArray<SKSpriteNode *> *_lamps, *_flags;
 	NSArray<NSMutableArray<SKSpriteNode *> *> *_marks;  // bubble progress marks per line
 	EGShopCustomer *_cust;
@@ -109,9 +109,14 @@ const EGCritter *ShopCritter(int kind);
 - (void)idleNudge;
 - (void)autoHint;
 - (BOOL)scoredPhase;
-- (NSTimeInterval)speak:(NSArray<NSString *> *)lines after:(NSTimeInterval)t;
-- (NSTimeInterval)speakClips:(const EGClips *)cl after:(NSTimeInterval)t;
-- (void)hush;
+- (void)setUpSpeech;
+- (void)speechPlay:(const EGUtter *)u;
+- (void)tickSpeech:(CGFloat)dt;
+- (BOOL)speaking;
+- (NSTimeInterval)sayBurst:(const EGBurst *)b;
+- (NSTimeInterval)sayClip:(NSString *)clip class:(int)cls key:(const char *)key;
+- (NSTimeInterval)sayTouchedItem:(int)item;
+- (NSTimeInterval)sayNumber:(int)n;
 - (void)ringProducts:(NSArray<NSNumber *> *)products;
 - (void)hideRings;
 - (int)openLine;

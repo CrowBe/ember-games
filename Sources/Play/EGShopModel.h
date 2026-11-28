@@ -7,7 +7,8 @@
 //   wants       a description a customer can ask for ("a green apple", "something to drink")
 //   orders      what one customer asks for, built from a skill level (count, find or money)
 //   rules       what happens when she puts a product on the counter (right, wrong, too many)
-//   clips       the voice lines that say an order, a correction or a price
+//
+// What is said, and when, is in EGShopScript.h and EGShopSpeech.h.
 //
 // Three skills, each an EGSkill in the game. A customer exercises one of them. The tables
 // below say which rung (variant) unlocks at which level; see docs/design/shop.md.
@@ -15,7 +16,6 @@
 #define EG_SHOP_MODEL_H
 
 #include <math.h>
-#include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -40,7 +40,6 @@ enum { EGCatFruit, EGCatVeg, EGCatDrink, EGCatTreat, EGCatOther, kShopCats };
 
 #define kShopProducts 21
 #define kShopCounterSlots 12            // two rows of six
-#define kShopMaxClips 20
 
 // What she can ask for is described by up to four attributes; -1 means "any".
 typedef struct { signed char item, colour, size, cat; } EGWant;
@@ -480,104 +479,6 @@ static inline int EGShopFetchFor(const EGOrder *o, int line) {
 	if (EGShopAccepts(l->want, l->pic)) return l->pic;
 	for (int p = 0; p < kShopProducts; p++) if (EGShopAccepts(l->want, p)) return p;
 	return 0;
-}
-
-// ---------------------------------------------------------------------------------------------
-// Voice clips. A clip is "shop_<base>" for the helper's own voice, "shop_hi_<base>" or
-// "shop_lo_<base>" for a customer with a high or low voice (tools/gen_shop_lines.py writes them).
-
-enum { EGVoiceHelper, EGVoiceHigh, EGVoiceLow };
-
-typedef struct { char c[kShopMaxClips][44]; int n; } EGClips;
-
-static inline void EGClipsAdd(EGClips *cl, int voice, const char *fmt, ...) {
-	if (cl->n >= kShopMaxClips) return;
-	char base[32];
-	va_list ap;
-	va_start(ap, fmt);
-	vsnprintf(base, sizeof base, fmt, ap);
-	va_end(ap);
-	snprintf(cl->c[cl->n++], 44, "shop_%s%s", voice == EGVoiceHigh ? "hi_" : voice == EGVoiceLow ? "lo_" : "", base);
-}
-
-// "a banana", "a green apple", "a big red apple", "something red", "something to drink".
-static inline void EGShopSayWant(EGWant w, int voice, EGClips *cl) {
-	if (w.item >= 0) {
-		const char *item = EGShopItem(w.item)->key;
-		if (w.colour < 0 && w.size < 0) { EGClipsAdd(cl, voice, "s_%s", item); return; }
-		if (w.size >= 0) {
-			EGClipsAdd(cl, voice, "a_%s", EGShopSizeKey(w.size));
-			if (w.colour >= 0) EGClipsAdd(cl, voice, "%s", EGShopColourKey(w.colour));
-		} else {
-			EGClipsAdd(cl, voice, "a_%s", EGShopColourKey(w.colour));
-		}
-		EGClipsAdd(cl, voice, "name_%s", item);
-	} else if (w.colour >= 0) {
-		EGClipsAdd(cl, voice, "something_%s", EGShopColourKey(w.colour));
-	} else {
-		static const char *cat[kShopAskCats] = { "a_fruit", "a_vegetable", "something_to_drink", "a_treat" };
-		EGClipsAdd(cl, voice, "%s", cat[w.cat < kShopAskCats ? w.cat : 0]);
-	}
-}
-
-static inline void EGShopSayLine(const EGLine *l, int voice, EGClips *cl) {
-	if (l->count >= 2) {
-		EGClipsAdd(cl, voice, "n%d", l->count);
-		EGClipsAdd(cl, voice, "p_%s", EGShopItem(l->want.item)->key);
-	} else {
-		EGShopSayWant(l->want, voice, cl);
-	}
-}
-
-// "Can I have three apples, please?"
-static inline void EGShopAsk(const EGOrder *o, int voice, EGClips *cl) {
-	EGClipsAdd(cl, voice, "can_i_have");
-	for (int i = 0; i < o->lines; i++) {
-		if (i) EGClipsAdd(cl, voice, "and");
-		EGShopSayLine(&o->line[i], voice, cl);
-	}
-	EGClipsAdd(cl, voice, "please");
-}
-
-// "That's a pear! I'd like an apple, please."
-static inline void EGShopWrong(EGWant w, int p, int why, int voice, EGClips *cl) {
-	EGProduct q = EGShopProduct(p);
-	const char *item = EGShopItem(q.item)->key;
-	EGClipsAdd(cl, voice, "thats");
-	if (why == EGWhyColour && w.item >= 0) {
-		EGClipsAdd(cl, voice, "a_%s", EGShopColourKey(q.colour));
-		EGClipsAdd(cl, voice, "name_%s", item);
-	} else if (why == EGWhySize) {
-		EGClipsAdd(cl, voice, "a_%s", EGShopSizeKey(q.size));
-		EGClipsAdd(cl, voice, "name_%s", item);
-	} else {
-		EGClipsAdd(cl, voice, "s_%s", item);
-	}
-	EGClipsAdd(cl, voice, "id_like");
-	EGShopSayWant(w, voice, cl);
-	EGClipsAdd(cl, voice, "please");
-}
-
-// "Oops, that's four! I only need three."
-static inline void EGShopTooMany(int have, int need, int voice, EGClips *cl) {
-	EGClipsAdd(cl, voice, "oops_thats");
-	EGClipsAdd(cl, voice, "n%d", have);
-	EGClipsAdd(cl, voice, "i_only_need");
-	EGClipsAdd(cl, voice, "n%d", need);
-}
-
-// The helper names what she fetched: "Banana!", "Green apple!", "Milk! A drink!".
-static inline void EGShopNarrate(EGWant w, int p, EGClips *cl) {
-	EGProduct q = EGShopProduct(p);
-	if (w.size >= 0) EGClipsAdd(cl, EGVoiceHelper, "%s", EGShopSizeKey(q.size));
-	if (w.colour >= 0) EGClipsAdd(cl, EGVoiceHelper, "%s", EGShopColourKey(q.colour));
-	EGClipsAdd(cl, EGVoiceHelper, "name_%s", EGShopItem(q.item)->key);
-	if (w.item < 0 && w.colour < 0 && w.cat >= 0) EGClipsAdd(cl, EGVoiceHelper, "cat_%s", EGShopCatKey(EGShopCatOf(p)));
-}
-
-// "Two coins, please!" (the shopkeeper says it: one clip per price, 1 to 6)
-static inline void EGShopSayPrice(int coins, EGClips *cl) {
-	EGClipsAdd(cl, EGVoiceHelper, "price_%d", coins);
 }
 
 #endif

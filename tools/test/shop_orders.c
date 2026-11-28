@@ -8,7 +8,7 @@
 #include <string.h>
 
 #define EG_SHOP_RAND(n) ((int)(rand() % (n)))
-#include "EGShopModel.h"
+#include "EGShopScript.h"
 
 static char gNames[2048][48];
 static int gNNames, gFailures;
@@ -24,15 +24,15 @@ static void fail(const char *what, const EGOrder *o) {
 	}
 }
 
-static void checkClips(const EGClips *cl, const EGOrder *o, const char *what) {
-	if (cl->n < 1 || cl->n >= kShopMaxClips) fail("clip count", o);
+static void checkClips(const EGBurst *cl, const EGOrder *o, const char *what) {
+	if (cl->n < 1 || cl->n >= kBurstMax) fail("clip count", o);
 	for (int i = 0; i < cl->n; i++) {
 		int found = 0;
-		for (int k = 0; k < gNNames && !found; k++) found = !strcmp(gNames[k], cl->c[i]);
+		for (int k = 0; k < gNNames && !found; k++) found = !strcmp(gNames[k], cl->u[i].name);
 		gClipsChecked++;
 		if (!found) {
 			char msg[120];
-			snprintf(msg, sizeof msg, "%s: missing voice %s", what, cl->c[i]);
+			snprintf(msg, sizeof msg, "%s: missing voice %s", what, cl->u[i].name);
 			fail(msg, o);
 		}
 	}
@@ -95,8 +95,12 @@ static void checkOrder(EGOrder *o, float P) {
 
 	// Voices: every customer voice can say the order, the helper can name each item.
 	for (int v = EGVoiceHigh; v <= EGVoiceLow; v++) {
-		EGClips cl = { .n = 0 };
-		EGShopAsk(o, v, &cl);
+		EGBurst cl;
+		EGScriptGreet(o, v, 1, &cl);
+		checkClips(&cl, o, "greet");
+		EGScriptGreet(o, v, 0, &cl);
+		checkClips(&cl, o, "greet");
+		EGScriptReask(o, v, &cl);
 		checkClips(&cl, o, "ask");
 	}
 
@@ -114,8 +118,8 @@ static void checkOrder(EGOrder *o, float P) {
 		if (a.result != EGAddWrong) { fail("a rejected thing was not wrong", o); continue; }
 		if (a.why == EGWhyOK) fail("wrong without a reason", o);
 		for (int v = EGVoiceHigh; v <= EGVoiceLow; v++) {
-			EGClips cl = { .n = 0 };
-			EGShopWrong(x.line[a.line].want, bad, a.why, v, &cl);
+			EGBurst cl;
+			EGScriptWrong(x.line[a.line].want, bad, a.why, v, &cl);
 			checkClips(&cl, o, "wrong");
 		}
 	}
@@ -123,14 +127,14 @@ static void checkOrder(EGOrder *o, float P) {
 	for (int p = 0; p < kShopProducts; p++) {
 		EGOrder x = *o;
 		EGAdd a = EGShopAdd(&x, p);
-		EGClips cl = { .n = 0 };
+		EGBurst cl;
 		if (a.result == EGAddWrong) {
-			EGShopWrong(x.line[a.line].want, p, a.why, EGVoiceHigh, &cl);
+			EGScriptWrong(x.line[a.line].want, p, a.why, EGVoiceHigh, &cl);
 			if (EGShopAccepts(x.line[a.line].want, p)) fail("accepted product called wrong", o);
 			checkClips(&cl, o, "wrong");
 		} else {
 			if (!EGShopAccepts(x.line[a.line].want, p)) fail("rejected product counted", o);
-			EGShopNarrate(x.line[a.line].want, p, &cl);
+			EGScriptNarrate(x.line[a.line].want, p, &cl);
 			checkClips(&cl, o, "narrate");
 		}
 	}
@@ -157,8 +161,8 @@ static void checkOrder(EGOrder *o, float P) {
 		if (x.line[i].have != x.line[i].count) fail("too many changed the count", o);
 		if (x.line[i].count >= 2 || o->focus == EGFocusCount) {
 			for (int v = EGVoiceHigh; v <= EGVoiceLow; v++) {
-				EGClips cl = { .n = 0 };
-				EGShopTooMany(x.line[i].count + 1, x.line[i].count, v, &cl);
+				EGBurst cl;
+				EGScriptTooMany(x.line[i].count, v, &cl);
 				checkClips(&cl, o, "toomany");
 			}
 		}
@@ -179,9 +183,29 @@ static void checkOrder(EGOrder *o, float P) {
 	// Fetch hint always points at something she can use.
 	for (int i = 0; i < o->lines; i++) if (!EGShopAccepts(o->line[i].want, EGShopFetchFor(o, i))) fail("bad fetch hint", o);
 	// Prices and counting clips for the helper.
-	EGClips pc = { .n = 0 };
-	EGShopSayPrice(o->total, &pc);
+	EGBurst pc;
+	EGScriptPrice(o->total, EGVoiceHigh, &pc);
 	checkClips(&pc, o, "price");
+	EGScriptPrice(o->total, EGVoiceLow, &pc);
+	checkClips(&pc, o, "price");
+	EGScriptPriceAgain(o->total, &pc);
+	checkClips(&pc, o, "price");
+	if (o->priced) {
+		EGScriptCountOn(0, o->total, &pc);
+		checkClips(&pc, o, "count on");
+	}
+	for (int v = EGVoiceHigh; v <= EGVoiceLow; v++) {
+		EGScriptNeedCoins(o->total, v, &pc);
+		checkClips(&pc, o, "need coins");
+		EGScriptMore(v, &pc);
+		checkClips(&pc, o, "more");
+		EGScriptThanks(v, &pc);
+		checkClips(&pc, o, "thanks");
+		EGScriptBye(v, &pc);
+		checkClips(&pc, o, "bye");
+		EGScriptTouchHello(v, &pc);
+		checkClips(&pc, o, "hello");
+	}
 	(void)P;
 }
 
@@ -200,32 +224,64 @@ int main(int argc, char **argv) {
 	// Every product matches at least one thing she can ask for by name, colour, size or kind.
 	for (int p = 0; p < kShopProducts; p++) {
 		if (!EGShopAccepts(EGShopWantItem(EGShopProduct(p).item), p)) { fprintf(stderr, "FAIL product %d\n", p); gFailures++; }
-		EGClips cl = { .n = 0 };
+		EGBurst cl;
 		EGOrder dummy = { 0 };
-		EGShopNarrate(EGShopWantItem(EGShopProduct(p).item), p, &cl);
-		EGClipsAdd(&cl, EGVoiceHelper, "name_%s", EGShopItem(EGShopProduct(p).item)->key);
+		EGScriptNarrate(EGShopWantItem(EGShopProduct(p).item), p, &cl);
 		checkClips(&cl, &dummy, "narrate");
+		EGScriptTouchName(EGShopProduct(p).item, &cl);
+		checkClips(&cl, &dummy, "touch");
 		for (int v = EGVoiceHigh; v <= EGVoiceLow; v++) {
-			EGClips c2 = { .n = 0 };
-			EGClipsAdd(&c2, v, "s_%s", EGShopItem(EGShopProduct(p).item)->key);
-			EGClipsAdd(&c2, v, "p_%s", EGShopItem(EGShopProduct(p).item)->key);
-			EGClipsAdd(&c2, v, "name_%s", EGShopItem(EGShopProduct(p).item)->key);
+			EGBurst c2;
+			EGBurstInit(&c2, EGSayPrompt, NULL);
+			EGBurstAdd(&c2, v, "s_%s", EGShopItem(EGShopProduct(p).item)->key);
+			EGBurstAdd(&c2, v, "p_%s", EGShopItem(EGShopProduct(p).item)->key);
+			EGBurstAdd(&c2, v, "name_%s", EGShopItem(EGShopProduct(p).item)->key);
 			checkClips(&c2, &dummy, "item words");
 		}
 	}
 	// Numbers 0..12 for the helper, 1..12 for the customers.
 	{
 		EGOrder dummy = { 0 };
-		EGClips cl = { .n = 0 };
+		EGBurst cl;
 		for (int n = 0; n <= 12; n++) {
-			cl.n = 0;
-			EGClipsAdd(&cl, EGVoiceHelper, "n%d", n);
+			EGBurstInit(&cl, EGSayFeedback, NULL);
+			EGBurstAdd(&cl, EGVoiceHelper, "n%d", n);
 			checkClips(&cl, &dummy, "number");
 		}
 		for (int v = EGVoiceHigh; v <= EGVoiceLow; v++) for (int n = 1; n <= kShopCounterSlots + 1; n++) {
-			cl.n = 0;
-			EGClipsAdd(&cl, v, "n%d", n);
+			EGBurstInit(&cl, EGSayFeedback, NULL);
+			EGBurstAdd(&cl, v, "n%d", n);
 			checkClips(&cl, &dummy, "number");
+		}
+		EGScriptCountTogether(12, &cl);
+		checkClips(&cl, &dummy, "count together");
+		EGScriptCountOn(0, 6, &cl);
+		checkClips(&cl, &dummy, "count on");
+		EGScriptCelebrate(&cl);
+		checkClips(&cl, &dummy, "celebrate");
+		EGScriptWelcome(&cl);
+		checkClips(&cl, &dummy, "welcome");
+		EGScriptScan(&cl);
+		checkClips(&cl, &dummy, "scan");
+		EGScriptPressOK(&cl);
+		checkClips(&cl, &dummy, "press ok");
+		EGScriptYourTurn(&cl);
+		checkClips(&cl, &dummy, "your turn");
+		for (int v = EGVoiceHigh; v <= EGVoiceLow; v++) for (int n = 1; n <= 6; n++) {
+			EGScriptNeedCoins(n, v, &cl);
+			checkClips(&cl, &dummy, "need coins");
+		}
+		for (int n = 1; n <= 6; n++) {
+			EGScriptPriceAgain(n, &cl);
+			checkClips(&cl, &dummy, "price");
+		}
+		static const char *demos[] = { "count.pics", "count.dots", "count.two", "count.numeral", "count.more", "find.name", "find.colour",
+			"find.anycolour", "find.size", "find.category", "find.combo", "money.pile", "money.total", "mech.scan", "mech.coin" };
+		for (size_t i = 0; i < sizeof demos / sizeof demos[0]; i++) {
+			const char *c = EGScriptDemoClip(demos[i]);
+			if (!c) { fprintf(stderr, "FAIL no demo line for %s\n", demos[i]); gFailures++; continue; }
+			EGScriptDemo(c, &cl);
+			checkClips(&cl, &dummy, "demo");
 		}
 	}
 
