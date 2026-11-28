@@ -2,8 +2,9 @@
 #import <QuartzCore/QuartzCore.h>
 
 // A visit from start to finish: the knock, the hop in, what is wrong, the steps, the thank-you,
-// the sticker and the hop out. Also the skills (what each step records), the hint ladder and the
-// "Watch me!" rule.
+// the sticker and the hop out. Also the skills (what each step records), the hint ladder's effects and
+// the "Watch me!" rule. What is said and when help arrives is decided by EGDoctorScript.h; this file
+// plays it.
 
 static int gAutoRound;   // autoplay walks every ailment and level in turn, across visits to the game
 
@@ -98,7 +99,6 @@ static int gAutoRound;   // autoplay walks every ailment and level in turn, acro
 
 - (void)noteInteraction {
 	_idle = 0;
-	_idleLevel = MIN(_idleLevel, 1);
 }
 
 // Where the right answer to the current step is (scene coordinates) and where the hand starts.
@@ -135,7 +135,6 @@ static int gAutoRound;   // autoplay walks every ailment and level in turn, acro
 - (void)showAnswerHand {
 	DrStep *st = [self step];
 	if (!st || _demoing) return;
-	_shown = YES;
 	CGPoint to = [self answerPoint];
 	CGPoint from;
 	if (_bottle) {
@@ -150,61 +149,62 @@ static int gAutoRound;   // autoplay walks every ailment and level in turn, acro
 }
 
 
+// Idle time: the ladder says whether the next rung is due.
 - (void)idleTick {
+	if (![self step]) return;
+	DrBeat b;
+	if (DrRunIdle(&_run, _idle, _partsDone, _counted, DrRnd, &b)) [self perform:&b];
+}
+
+// Climb one rung now (autoplay does this to exercise the hints).
+- (void)idleNudge {
+	if (![self step] || _demoing || _busy) return;
+	DrBeat b;
+	if (DrRunIdle(&_run, 1e9, _partsDone, _counted, DrRnd, &b)) [self perform:&b];
+}
+
+// The right tool gives one small wiggle (every handed-out item, when there are several).
+- (void)wiggleTool:(DrToolNode *)t {
+	if (!t) return;
+	[t removeActionForKey:@"wiggle"];
+	CGFloat s = t.xScale;
+	SKAction *shake = [SKAction sequence:@[ [SKAction rotateToAngle:0.14 duration:0.07], [SKAction rotateToAngle:-0.14 duration:0.12],
+		[SKAction rotateToAngle:0.1 duration:0.1], [SKAction rotateToAngle:0 duration:0.07] ]];
+	[t runAction:[SKAction group:@[ shake, [SKAction sequence:@[ [SKAction scaleTo:s * 1.12 duration:0.18], [SKAction scaleTo:s duration:0.18] ]] ]] withKey:@"wiggle"];
+}
+
+// What a rung does, apart from what it says. speechEnds: seconds until the speech with it is over,
+// so the hand waits for the words.
+- (void)applyFx:(unsigned)fx speechEnds:(NSTimeInterval)dur {
 	DrStep *st = [self step];
 	if (!st) return;
 	DrToolNode *t = [self trayTool:st->tool];
-	BOOL pending = st->tool < DrTrayCount && !_toolDone;
-	if (pending && _visit.toolGlow > 0 && _visit.glowAfterIdle > 0 && !_toolGlowOn && _idle >= _visit.glowAfterIdle) {
-		_toolGlowOn = YES;
-		_toolHinted = YES;
-		[self glowTool:t on:YES];
+	if (fx & DrFxReplay) {
+		[self laterStep:MAX(0, _lineStart[0]) run:^(EGDoctorScene *s) { [s playSymptom]; }];
 	}
-	if (_idleLevel < 3 && _idle >= kDrIdleStep * (_idleLevel + 1)) {
-		_idleLevel++;
-		[self idleNudge];
+	if (fx & DrFxWiggle) {
+		[EGSound play:@"doctor_pop" volume:0.3];
+		if (_items.count) for (DrToolNode *i in _items) [self wiggleTool:i]; else [self wiggleTool:t];
+	}
+	if (fx & DrFxGlow) {
+		if (_items.count) for (DrToolNode *i in _items) [self glowTool:i on:YES]; else if (!_bottle) [self glowTool:t on:YES];
+	}
+	if (fx & DrFxRing) [self ringAnswer];
+	if (fx & DrFxHand) {
+		[self laterStep:dur + 0.2 run:^(EGDoctorScene *s) { [s showAnswerHand]; }];
 	}
 }
 
-// Nothing has happened for a while. First the prompt again and a glow, then the rule and a ring,
-// and finally the hand shows the way (which counts as Missed).
-- (void)idleNudge {
-	DrStep *st = [self step];
-	if (!st || _demoing || _busy) return;
-	int level = MAX(1, MIN(3, _idleLevel));
-	NSString *tool = DrClipS("try", DrToolName(st->tool));
-	BOOL traytool = st->tool < DrTrayCount;
-	NSMutableArray *say = [NSMutableArray array];
-	[self hush];
-	if (traytool && !_toolDone) {
-		_toolHinted = YES;
-		if (level == 1 && !_visit.namesTool) [say addObject:@"doctor_whichtool"]; else [say addObject:tool];
-		_toolGlowOn = YES;
-		[self glowTool:[self trayTool:st->tool] on:YES];
-		if (level >= 2) [self ringAnswer];
-	} else if (st->kind == DrDose) {
-		_countHinted = YES;
-		[say addObject:level == 1 ? @"doctor_tap_spoon" : DrClipNS("spoons", st->count)];
-		if (level == 1 && _visit.numberHeld) [say addObject:DrClipNS("spoons", st->count)];
-	} else if (st->kind == DrDab) {
-		_countHinted = YES;
-		[say addObject:@"doctor_dab_spots"];
-		[self ringAnswer];
-	} else {
-		_aimHinted = YES;
-		switch (st->tool) {
-			case DrXray: [say addObject:@"doctor_scan_find"]; break;
-			case DrScope: [say addObject:_wrongTargets ? @"doctor_nothing_here" : @"doctor_scope_look"]; break;
-			case DrCastRoll: [say addObject:@"doctor_pick_cast"]; break;
-			case DrTweezers: [say addObject:@"doctor_pick_tweezers"]; break;
-			case DrWarmBottle: [say addObject:@"doctor_tap_tummy"]; break;
-			default: [say addObject:@"doctor_look_glow"]; break;
-		}
-		for (DrToolNode *i in _items) [self glowTool:i on:YES];
-		if (level >= 2) [self ringAnswer];
+// Plays one beat of the ladder: the words, then the effects. The idle clock starts when they are over.
+- (void)perform:(const DrBeat *)b {
+	if (![self step] || _demoing || _busy) return;
+	NSTimeInterval dur = 0;
+	if (b->say.n) {
+		[self hush];
+		dur = [self say:&b->say after:0.1];
 	}
-	[self speak:say after:0.1];
-	if (level >= 3) [self showAnswerHand];
+	[self applyFx:b->fx speechEnds:dur];
+	_idle = -(dur + ((b->fx & DrFxHand) ? 0.2 + kDrHandTwiceSecs : 0));
 }
 
 - (void)ringAnswer {
@@ -255,12 +255,11 @@ static int gAutoRound;   // autoplay walks every ailment and level in turn, acro
 	_seenMask |= 1u << ailment;
 	_visitDemos = 0;
 	_braveSaid = NO;
-	_nextGuided = NO;
 	_stepsDone = 0;
 	_stepIdx = 0;
 	_busy = YES;
 	_demoing = NO;
-	_peekKnocks = 0;
+	_peekStage = 0;
 	_idle = 0;
 	[self saveProgress];
 
@@ -281,24 +280,54 @@ static int gAutoRound;   // autoplay walks every ailment and level in turn, acro
 	_doorLeaf.xScale = 1;
 	_phase = DrPhasePeek;
 	[self knock];
-	[self later:0.75 run:^(EGDoctorScene *s) {
+	[self later:kDrKnockToPeek run:^(EGDoctorScene *s) {
 		[EGSound play:@"doctor_door" volume:0.6];
 		[s->_doorLeaf runAction:[SKAction scaleXTo:0.14 duration:0.45]];
 		[s->_patient runAction:[SKAction fadeInWithDuration:0.3]];
 		[s pop:s->_patient];
 	}];
-	[self later:1.5 run:^(EGDoctorScene *s) {
-		if (s->_phase == DrPhasePeek) [s speak:@[ @"doctor_knock" ] after:0];
+	// Who is at the door, and what to do about it. Then quiet.
+	[self later:kDrDoorSpeechAt run:^(EGDoctorScene *s) {
+		if (s->_phase != DrPhasePeek) return;
+		DrLines l = { 0 };
+		DrLinesDoor(NO, &l);
+		s->_idle = -[s say:&l after:0];
 	}];
 }
 
+// A knock, and the door wobbles and starts a soft pulsing glow, until she taps it.
 - (void)knock {
 	[EGSound play:@"doctor_knock"];
-	[self pop:_doorLeaf];
-	if (_phase == DrPhasePeek && _peekKnocks > 0) {
-		[self pop:_patient];
-		[self speak:@[ @"doctor_knock" ] after:0.4];
+	[_doorLeaf removeActionForKey:@"wobble"];
+	[_doorLeaf runAction:[SKAction sequence:@[ [SKAction rotateToAngle:0.025 duration:0.06], [SKAction rotateToAngle:-0.025 duration:0.1],
+		[SKAction rotateToAngle:0.02 duration:0.1], [SKAction rotateToAngle:-0.015 duration:0.1], [SKAction rotateToAngle:0 duration:0.06] ]] withKey:@"wobble"];
+	_doorGlow.hidden = NO;
+	if (![_doorGlow actionForKey:@"pulse"]) {
+		_doorGlow.alpha = 0.3;
+		[_doorGlow runAction:[SKAction repeatActionForever:[SKAction sequence:@[ [SKAction fadeAlphaTo:1 duration:0.7], [SKAction fadeAlphaTo:0.3 duration:0.7] ]]] withKey:@"pulse"];
 	}
+}
+
+// She has not tapped yet. First the hand shows a tap, then a knock, then the hand again, and last the
+// patient lets itself in. Each time the instruction repeats, the same short one.
+- (void)peekIdle {
+	DrPeekStage stage = (DrPeekStage)_peekStage++;
+	if (stage == DrPeekEnter) {
+		[self comeIn];
+		return;
+	}
+	[self hush];
+	NSTimeInterval wait = 0.6;
+	if (stage == DrPeekKnock) {
+		[self knock];
+	} else {
+		CGPoint door = CGPointMake(DR_DOOR_X, DR_DOOR_Y);
+		[self handFrom:CGPointMake(door.x - 150, door.y - 130) to:CGPointMake(door.x - 30, door.y) times:1 then:nil];
+		wait = kDrHandOneSecs;
+	}
+	DrLines l = { 0 };
+	DrLinesDoor(YES, &l);
+	_idle = -[self say:&l after:wait];
 }
 
 // Ember taps the door (or the waiting patient); the patient hops to the bed.
@@ -306,7 +335,10 @@ static int gAutoRound;   // autoplay walks every ailment and level in turn, acro
 	if (_phase != DrPhasePeek) return;
 	_phase = DrPhaseEnter;
 	[self hush];
-	[self speak:@[ @"doctor_comein" ] after:0];
+	[self handHide];
+	[_doorGlow removeActionForKey:@"pulse"];
+	_doorGlow.hidden = YES;
+	[self sayClip:@"doctor_comein" after:0];
 	CGPoint seat = CGPointMake(DR_PATIENT_X, DR_PATIENT_Y);
 	NSTimeInterval hopT = 1.6;
 	SKAction *travel = [SKAction group:@[ [SKAction moveTo:seat duration:hopT], [SKAction scaleTo:1 duration:hopT] ]];
@@ -318,53 +350,30 @@ static int gAutoRound;   // autoplay walks every ailment and level in turn, acro
 	[self later:0.9 run:^(EGDoctorScene *s) {
 		[s->_doorLeaf runAction:[SKAction scaleXTo:1 duration:0.4]];
 	}];
-	[self later:0.5 + hopT + 0.3 run:^(EGDoctorScene *s) { [s arrived]; }];
+	[self later:kDrHopSecs run:^(EGDoctorScene *s) { [s arrived]; }];
 }
 
-- (NSArray<NSString *> *)complaintLines {
-	NSMutableArray *lines = [NSMutableArray array];
-	DrStep *st = &_visit.steps[0];
-	switch (_visit.ailment) {
-		case DrABump:
-			if (st->nparts == 2) {
-				[lines addObject:@"doctor_bump_2"];
-				[lines addObject:DrClipS("oneon", DrPartTable()[st->parts[0]].name)];
-				[lines addObject:DrClipS("andon", DrPartTable()[st->parts[1]].name)];
-			} else {
-				[lines addObject:DrClipS("bump", DrPartTable()[st->parts[0]].name)];
-			}
-			break;
-		case DrABreak:
-			[lines addObject:_visit.limb < 2 ? @"doctor_ask_break_arm" : @"doctor_ask_break_leg"];
-			break;
-		default:
-			[lines addObject:DrClipS("ask", DrAilmentName(_visit.ailment))];
-			break;
-	}
-	return lines;
-}
-
+// The patient hops in: a hello, what is wrong (shown on the body as it is said), and the question.
+// Then quiet, and the ladder starts. A kind of step that has not been shown yet skips the question:
+// "Watch me!" comes next.
 - (void)arrived {
 	_phase = DrPhaseTreat;
 	DrStep *st = &_visit.steps[0];
-	// A dab or a dose that will be demonstrated needs enough to leave some for her.
 	NSString *key = DrDemoKey(st->tool);
-	if (key && [self wantsDemo:key]) {
+	BOOL demo = key && [self wantsDemo:key];
+	// A dab or a dose that will be demonstrated needs enough to leave some for her.
+	if (demo) {
 		if (st->kind == DrDab) st->count = MAX(3, st->count);
 		if (st->kind == DrDose) st->count = MAX(2, st->count);
 	}
 	[self setupAilment];
-	NSMutableArray *lines = [NSMutableArray arrayWithObject:DrRnd(2) ? @"doctor_hello_1" : @"doctor_hello_2"];
-	if (_visit.nervous) {
-		[lines addObject:@"doctor_feel_scared"];
-		[lines addObject:@"doctor_dont_worry"];
-	}
-	[lines addObjectsFromArray:[self complaintLines]];
-	if (_visit.namesTool && st->tool < DrTrayCount && st->kind != DrDab) [lines addObject:DrClipS("try", DrToolName(st->tool))];
-	if (st->kind == DrDab) [lines addObject:@"doctor_dab_spots"];
-	NSTimeInterval dur = [self speak:lines after:0.15];
+	DrLines l = { 0 };
+	DrLinesArrival(&_visit, demo, DrRnd, &l);
+	NSTimeInterval dur = [self say:&l after:kDrArriveLead];
+	int symptom = strncmp(l.clip[0], "doctor_hello_", 13) ? 0 : 1;
+	if (_lineStart[symptom] >= 0) [self later:_lineStart[symptom] + 0.1 run:^(EGDoctorScene *s) { [s playSymptom]; }];
 	_busy = NO;
-	[self beginStep:0];
+	[self beginStep:0 quietIn:dur];
 	_idle = -dur;
 	[self maybeDemoAfter:dur];
 }
@@ -395,61 +404,64 @@ static int gAutoRound;   // autoplay walks every ailment and level in turn, acro
 	[self saveProgress];
 }
 
-- (void)beginStep:(int)i {
+// A new step opens. The ladder starts on the rung the level calls for, once the question has been
+// said and it is quiet (`quiet` seconds from now).
+- (void)beginStep:(int)i quietIn:(NSTimeInterval)quiet {
 	_stepIdx = i;
 	_stepGen++;
-	_toolDone = NO;
-	_toolHinted = _aimHinted = _countHinted = _shown = NO;
-	_wrongTools = _wrongTargets = _emptyDrops = 0;
 	_partsDone = 0;
 	_counted = 0;
-	_idleLevel = 0;
+	_emptyDrops = 0;
 	_idle = 0;
 	_stepScored = NO;
-	_toolGlowOn = NO;
-	_guided = _nextGuided;
-	_nextGuided = NO;
 	[self hideRings];
 	DrStep *st = [self step];
 	if (!st) return;
-	if (st->tool < DrTrayCount) {
-		double rl = _autoPlay ? _visit.reasonL : [_skReason trialLevel];
-		_visit.reasonL = rl;
-		DrReasonKnobs(rl, &_visit);
-		BOOL glow = _visit.toolGlow == 0 || _guided;
-		if (glow) {
-			_toolGlowOn = YES;
-			[self glowTool:[self trayTool:st->tool] on:YES];
-		}
-	}
+	if (st->tool < DrTrayCount) _visit.reasonL = _autoPlay ? _visit.reasonL : [_skReason trialLevel];
+	DrBeat start;
+	DrRunBegin(&_run, &_visit, i, NO, &start);
 	[self stepBegan];
 	[self setBaseMoodForProgress];
+	// The symptom just played with its line, so a ladder that opens on L1 has nothing more to replay.
+	unsigned fx = start.fx & ~(unsigned)DrFxReplay;
+	if (fx) [self laterStep:quiet + 0.3 run:^(EGDoctorScene *s) { if (!s->_demoing) [s applyFx:fx speechEnds:0]; }];
+}
+
+// After "Watch me!" the answer is shown, so the next try is guided: glow and ring from the start, and it
+// can never score as Solo.
+- (void)restartGuided {
+	if (![self step]) return;
+	DrBeat b;
+	DrRunBegin(&_run, &_visit, _stepIdx, YES, &b);
+	if (_bottle) { DrBeat ignored; DrRunPicked(&_run, &ignored); }    // the hand has already docked the bottle
+	_idle = 0;
+	[self applyFx:b.fx speechEnds:0];
 }
 
 #pragma mark Skills
 
-- (EGOutcome)outcomeForShown:(BOOL)shown hinted:(BOOL)hinted {
-	return shown ? EGOutcomeMissed : (hinted || _guided) ? EGOutcomeHinted : EGOutcomeSolo;
+- (EGOutcome)outcome:(DrOutcome)o {
+	return o == DrSolo ? EGOutcomeSolo : o == DrHinted ? EGOutcomeHinted : EGOutcomeMissed;
 }
 
-// Each scored thing records once: which tool (doctor.reason), which part (doctor.body, bump visits)
-// and how many (doctor.count, spoons and spots).
+// Each scored thing records once: which tool (doctor.reason, by how far up the ladder she was when she
+// chose), which part (doctor.body, bump visits) and how many (doctor.count, spoons and spots).
 - (void)recordStepSkills {
 	if (_stepScored) return;
 	_stepScored = YES;
 	DrStep *st = [self step];
 	if (!st) return;
 	if (st->tool < DrTrayCount) {
-		EGOutcome o = [self outcomeForShown:_shown hinted:_toolHinted || _wrongTools > 0];
+		EGOutcome o = [self outcome:DrRunReasonOutcome(&_run)];
 		[_skReason record:o];
-		NSLog(@"EGDoctor reason %s -> %.2f (%@)", DrToolName(st->tool), _skReason.level, o == EGOutcomeSolo ? @"solo" : o == EGOutcomeHinted ? @"hinted" : @"missed");
+		NSLog(@"EGDoctor reason %s on %s -> %.2f (%@)", DrToolName(st->tool), kDrRungName[_run.pickRung], _skReason.level, o == EGOutcomeSolo ? @"solo" : o == EGOutcomeHinted ? @"hinted" : @"missed");
 	}
 	if (_visit.ailment == DrABump) {
-		[_skBody record:[self outcomeForShown:_shown hinted:_aimHinted || _wrongTargets > 0]];
+		[_skBody record:[self outcome:DrRunDoingOutcome(&_run, YES)]];
 		NSLog(@"EGDoctor body -> %.2f", _skBody.level);
 	}
 	if (st->kind == DrDose || st->kind == DrDab) {
-		[_skCount record:[self outcomeForShown:_shown hinted:_countHinted]];
+		[_skCount record:[self outcome:DrRunDoingOutcome(&_run, NO)]];
 		NSLog(@"EGDoctor count -> %.2f", _skCount.level);
 	}
 }
@@ -469,32 +481,38 @@ static int gAutoRound;   // autoplay walks every ailment and level in turn, acro
 	if (_mood != mood) [self setMood:mood];
 }
 
-// The step is done: record it, say the reaction, and begin the next step or finish the visit.
-- (void)finishStepWithReaction:(NSArray<NSString *> *)lines {
+// The step is done: record it, say the reaction (and what comes next), and begin the next step or finish
+// the visit. castColor: the cast roll that was used, for the cast step.
+- (void)finishStepCast:(int)castColor {
 	[self recordStepSkills];
+	int done = _stepIdx;
 	_stepsDone++;
 	[self hideRings];
-	NSMutableArray *say = [lines mutableCopy];
-	if (_visit.nervous && !_braveSaid) {
-		_braveSaid = YES;
-		[say addObject:@"doctor_feel_brave"];
-	}
+	for (DrToolNode *t in _tray) [self glowTool:t on:NO];
+	BOOL brave = _visit.nervous && !_braveSaid;
+	if (brave) _braveSaid = YES;
+	DrLines lines = { 0 };
 	if (_stepsDone >= _visit.nsteps) {
-		[self finishVisitWithLines:say];
+		DrLinesFinish(&_visit, done, castColor, brave, DrRnd, &lines);
+		[self finishVisitWithLines:&lines];
 		return;
 	}
+	NSString *nextKey = DrDemoKey(_visit.steps[done + 1].tool);
+	DrLinesNext(&_visit, done, castColor, brave, nextKey && [self wantsDemo:nextKey], DrRnd, &lines);
 	[self setBaseMoodForProgress];
 	[self flashMood:DrMoodHappy for:1.2];
 	[EGSound play:@"sparkle" volume:0.5];
-	NSTimeInterval dur = [self speak:say after:0.15];
-	[self beginStep:_stepIdx + 1];
+	NSTimeInterval dur = [self say:&lines after:0.15];
+	[self beginStep:done + 1 quietIn:dur];
 	_idle = -dur;
 	[self maybeDemoAfter:dur];
 }
 
 #pragma mark Leaving
 
-- (void)finishVisitWithLines:(NSArray<NSString *> *)reaction {
+// The reaction, thanks (or the brave beat) and goodbye. The sticker flies as the thanks are said and the
+// patient waves goodbye on its way out.
+- (void)finishVisitWithLines:(const DrLines *)lines {
 	_phase = DrPhaseLeave;
 	_busy = YES;
 	_stepGen++;
@@ -504,13 +522,10 @@ static int gAutoRound;   // autoplay walks every ailment and level in turn, acro
 	_baseMood = DrMoodHappy;
 	[self setMood:DrMoodHappy];
 	[self confettiBurst];
-	NSMutableArray *lines = [reaction mutableCopy];
-	[lines addObject:[NSString stringWithFormat:@"doctor_thanks_%d", 1 + (int)DrRnd(3)]];
-	NSTimeInterval t1 = [self speak:lines after:0.2];
-	[self speak:@[ @"doctor_sticker", [NSString stringWithFormat:@"doctor_bye_%d", 1 + (int)DrRnd(2)] ] after:t1];
-	// The sticker flies from the patient to the chart.
-	[self later:t1 run:^(EGDoctorScene *s) { [s flySticker]; }];
-	[self later:t1 + 1.0 run:^(EGDoctorScene *s) { [s hopOut]; }];
+	[self say:lines after:0.2];
+	int thanks = MAX(0, lines->n - 2), bye = lines->n - 1;
+	[self later:MAX(0, _lineStart[thanks]) run:^(EGDoctorScene *s) { [s flySticker]; }];
+	[self later:MAX(0.5, _lineStart[bye]) run:^(EGDoctorScene *s) { [s hopOut]; }];
 }
 
 - (void)confettiBurst {
@@ -574,7 +589,7 @@ static int gAutoRound;   // autoplay walks every ailment and level in turn, acro
 // The sticker chart is full: a cheer, the stickers dance, and the chart starts again.
 - (void)chartCelebration {
 	[self confetti];
-	[self speak:@[ @"doctor_chart_full" ] after:0.3];
+	[self sayClip:@"doctor_chart_full" after:0.3];
 	for (NSUInteger i = 0; i < _stickers.count; i++) {
 		SKSpriteNode *s = _stickers[i];
 		[s runAction:[SKAction sequence:@[ [SKAction waitForDuration:0.3 + i * 0.25],

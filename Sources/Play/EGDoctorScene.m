@@ -13,8 +13,12 @@
 // spots) and doctor.reason (which tool for which symptom). A new kind of step is shown first with
 // "Watch me!", then tried with strong help (EGDoctorVisit.m). See docs/design/doctor.md.
 //
-//   EGDoctorScene.m  room, touch, dragging, idle, autoplay
-//   EGDoctorVisit.m  arriving, steps, hints, demos, skills, leaving, the sticker chart
+// What is said, in what order and how far apart, and when each hint arrives, is decided by the pure-C
+// script (EGDoctorScript.h: the speech queue and the hint ladder), which tools/test_doctor.sh checks
+// and prints on the host. The files below play it.
+//
+//   EGDoctorScene.m  room, touch, dragging, idle, speech, autoplay
+//   EGDoctorVisit.m  arriving, steps, the ladder's effects, demos, skills, leaving, the sticker chart
 //   EGDoctorTools.m  what each tool does, and what a drop means for the current step
 //   EGDoctorArt.m    textures (the drawing itself is portable C: EGDoctorDraw*.h)
 
@@ -54,6 +58,11 @@ static NSString *const kChartKey = @"eg.doctor.chart";
 	doorway.position = CGPointMake(DR_DOOR_X, DR_DOOR_Y);
 	doorway.zPosition = -40;
 	[self addChild:doorway];
+	_doorGlow = [SKSpriteNode spriteNodeWithTexture:[EGDoctorScene doorGlowTexture]];   // pulses while a patient waits at the door
+	_doorGlow.position = CGPointMake(DR_DOOR_X, DR_DOOR_Y);
+	_doorGlow.zPosition = -39;
+	_doorGlow.hidden = YES;
+	[self addChild:_doorGlow];
 	_doorLeaf = [SKSpriteNode spriteNodeWithTexture:[EGDoctorScene doorLeafTexture]];
 	_doorLeaf.anchorPoint = CGPointMake(1, 0.5);
 	_doorLeaf.position = CGPointMake(996, 376);
@@ -112,6 +121,10 @@ static NSString *const kChartKey = @"eg.doctor.chart";
 	[_rig addChild:_head];
 	[_rig addChild:_face];
 	[_rig addChild:_fx];
+	_paw = [SKSpriteNode spriteNodeWithTexture:[EGDoctorScene pawTexture]];   // holds a sore place, fans, scratches
+	_paw.zPosition = 8;
+	_paw.hidden = YES;
+	[_fx addChild:_paw];
 	[self addChild:_patient];
 	for (int i = 0; i < 2; i++) {
 		SKSpriteNode *r = [SKSpriteNode spriteNodeWithTexture:[EGDoctorScene ringTexture]];
@@ -176,25 +189,42 @@ static NSTimeInterval VoiceLength(NSString *voice) {
 	return len;
 }
 
-// Lines play one after another (a new line would cut the last one off), and -hush cancels any waiting.
-// Returns when the last one ends. _quietAt is when speech is next free.
-- (NSTimeInterval)speak:(NSArray<NSString *> *)lines after:(NSTimeInterval)t {
+static double ClipLength(const char *clip, void *ctx) { return VoiceLength(@(clip)); }
+
+// Speech goes through the script's queue (EGDoctorScript.h): lines play one after another, because
+// starting a clip cuts the last one off, with a gap that depends on who speaks. Chat is dropped while
+// anything else is being said. Returns the seconds until the last line ends. -lineStart: says when each
+// started, so an animation can play with its line.
+- (NSTimeInterval)say:(const DrLines *)lines after:(NSTimeInterval)t {
 	NSTimeInterval now = CACurrentMediaTime();
-	NSTimeInterval at = MAX(t, _quietAt - now);   // behind whatever is already queued
-	NSMutableArray *steps = [NSMutableArray arrayWithCapacity:lines.count];
-	for (NSString *line in lines) {
-		NSString *l = line;
-		[steps addObject:[SKAction sequence:@[ [SKAction waitForDuration:at], [SKAction runBlock:^{ [EGSound say:l]; }] ]]];
-		at += VoiceLength(line) + 0.12;
+	double starts[DR_MAXLINES];
+	double end = DrSpeechSay(&_speech, now, t, lines, ClipLength, NULL, starts);
+	NSMutableArray *steps = [NSMutableArray arrayWithCapacity:lines->n];
+	for (int i = 0; i < DR_MAXLINES; i++) _lineStart[i] = -1;
+	for (int i = 0; i < lines->n; i++) {
+		if (starts[i] < 0) continue;
+		_lineStart[i] = starts[i] - now;
+		NSString *l = @(lines->clip[i]);
+		[steps addObject:[SKAction sequence:@[ [SKAction waitForDuration:starts[i] - now], [SKAction runBlock:^{ [EGSound say:l]; }] ]]];
 	}
 	if (steps.count) [_voiceQueue runAction:[SKAction group:steps]];
-	if (lines.count) _quietAt = now + at;
-	return at;
+	return MAX(0, end - now);
 }
 
+- (NSTimeInterval)sayClip:(NSString *)clip after:(NSTimeInterval)t {
+	DrLines l = { 0 };
+	DrAdd(&l, "%s", clip.UTF8String);
+	return [self say:&l after:t];
+}
+
+- (BOOL)speechBusy {
+	return DrSpeechBusy(&_speech, CACurrentMediaTime());
+}
+
+// Cancels what has not started. The line that is playing carries on and the next one waits for it.
 - (void)hush {
 	[_voiceQueue removeAllActions];
-	_quietAt = 0;
+	DrSpeechHush(&_speech, CACurrentMediaTime());
 }
 
 // A little squash and stretch that returns to whatever scale the node had (EGScene's -bounce:
@@ -232,11 +262,7 @@ static NSTimeInterval VoiceLength(NSString *voice) {
 	CGFloat dt = [self frameDelta:now];
 	if (_phase == DrPhasePeek) {
 		_idle += dt;
-		if (_idle > 6) {
-			_idle = 0;
-			if (++_peekKnocks >= 3) [self comeIn];
-			else [self knock];
-		}
+		if (_peekStage < DrPeekStages && _idle >= kDrPeekWait[_peekStage]) [self peekIdle];
 		return;
 	}
 	if (_phase != DrPhaseTreat) return;
@@ -332,6 +358,15 @@ static NSTimeInterval VoiceLength(NSString *voice) {
 	[t removeActionForKey:@"move"];
 	[self glowTool:t on:NO];
 	[EGSound play:@"doctor_pop" volume:0.6];
+	// The right tool for the step: the patient says where it goes, and the score for choosing is fixed.
+	DrStep *st = [self step];
+	if (st && _phase == DrPhaseTreat && t.tool == st->tool) {
+		DrBeat picked;
+		if (DrRunPicked(&_run, &picked) && picked.say.n) {
+			[self hush];
+			_idle = -[self say:&picked.say after:0.1];
+		}
+	}
 	if (t.tool == DrXray) {
 		_dragOffset = CGPointMake(0, 90);
 		t.alpha = 0.35;
@@ -363,14 +398,14 @@ static NSTimeInterval VoiceLength(NSString *voice) {
 - (void)countStickers {
 	[EGSound play:@"sparkle" volume:0.6];
 	[self pop:_chart];
-	NSMutableArray *lines = [NSMutableArray array];
-	for (NSUInteger i = 0; i < _chartAnimals.count; i++) [lines addObject:[NSString stringWithFormat:@"doctor_n_%d", (int)i + 1]];
-	if (!lines.count) return;
+	DrLines lines = { 0 };
+	for (NSUInteger i = 0; i < _chartAnimals.count && i < DR_MAXLINES; i++) DrAdd(&lines, "doctor_n_%d", (int)i + 1);
+	if (!lines.n) return;
 	[self hush];
-	[self speak:lines after:0.1];
-	for (NSUInteger i = 0; i < _stickers.count; i++) {
+	[self say:&lines after:0.1];
+	for (NSUInteger i = 0; i < _stickers.count && (int)i < lines.n; i++) {
 		SKSpriteNode *s = _stickers[i];
-		[s runAction:[SKAction sequence:@[ [SKAction waitForDuration:0.1 + i * 0.7], [SKAction scaleTo:1.5 duration:0.12], [SKAction scaleTo:1 duration:0.15] ]]];
+		[s runAction:[SKAction sequence:@[ [SKAction waitForDuration:MAX(0, _lineStart[i])], [SKAction scaleTo:1.5 duration:0.12], [SKAction scaleTo:1 duration:0.15] ]]];
 	}
 }
 
@@ -403,10 +438,13 @@ static NSTimeInterval VoiceLength(NSString *voice) {
 #pragma mark - Autoplay
 
 // One move per tick through the real touch handlers: knocks, treats the patient mostly right and
-// sometimes wrong (to exercise the kind answers and the hand), dabs, pours, scans. Levels walk up
-// the ladders (see -startNextVisit) and every demo runs because nothing starts out taught.
+// sometimes wrong (to exercise the kind answers and the hand), dabs, pours, scans. Now and then it
+// climbs a rung of the hint ladder instead (the door's, or the step's). Levels walk up the ladders (see
+// -startNextVisit) and every demo runs because nothing starts out taught.
 - (void)autoPlayStep {
 	if (_phase == DrPhasePeek) {
+		// Now and then the door's own hints run first (the hand, a knock) before she taps.
+		if (_peekStage < DrPeekEnter && arc4random_uniform(6) == 0) { [self peekIdle]; return; }
 		[self simulateTapAt:CGPointMake(900, 360)];
 		return;
 	}

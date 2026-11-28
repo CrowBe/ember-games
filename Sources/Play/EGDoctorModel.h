@@ -200,16 +200,14 @@ typedef struct {
 	bool numeral;        // the medicine label shows the number
 	bool numberHeld;     // the number is not said until she asks for help (top of the count ladder)
 	bool dots;           // a row of dots shows how many spoons
-	int toolGlow;        // 0 the right tool glows from the start; 1..3 later and later
-	int glowAfterWrong;  // wrong tools before it glows
-	float glowAfterIdle; // seconds idle before it glows
-	bool namesTool;      // the first prompt names the tool
-	bool namesFollowUp;  // the follow-up step's prompt names its tool
 } DrVisit;
 
 DR_FN float DrRamp(double x, double lo, double hi) { return x <= lo ? 0 : x >= hi ? 1 : (float)((x - lo) / (hi - lo)); }
 
 #pragma mark - Levels
+
+// A visit arrives a little scared this often. Rare, and the beat is one short line each way.
+static const unsigned kDrNervousPercent = 15;
 
 static const double kTier2At = 1.8, kTier3At = 2.8, kTwoAt = 3.8;   // doctor.body unlocks
 DR_FN int DrBodyTier(double L) { return L >= kTier3At ? 3 : L >= kTier2At ? 2 : 1; }
@@ -226,16 +224,7 @@ DR_FN void DrCountRange(double L, int *lo, int *hi) {
 }
 static const double kNumeralAt = 6.5, kHeldAt = 8.5, kNoDotsAt = 4.0;
 
-// doctor.reason (1..5): how long until the right tool is pointed out.
-DR_FN void DrReasonKnobs(double L, DrVisit *v) {
-	v->toolGlow = L < 2 ? 0 : L < 3 ? 1 : L < 4 ? 2 : 3;
-	static const int wrong[4] = { 0, 1, 2, 2 };
-	static const float idle[4] = { 0, 6, 10, 14 };
-	v->glowAfterWrong = wrong[v->toolGlow];
-	v->glowAfterIdle = idle[v->toolGlow];
-	v->namesTool = L < 3;
-	v->namesFollowUp = L < 2.5;
-}
+// doctor.reason (1..5) is not a knob here: it picks a row of the hint ladder (EGDoctorScript.h).
 
 DR_FN bool DrPartsApart(int a, int b, int animal) {
 	DrSpot sa[4], sb[4];
@@ -293,8 +282,7 @@ DR_FN void DrBuildVisit(DrVisit *v, int ailment, int animal, double bodyL, doubl
 	v->numeral = countL >= kNumeralAt;
 	v->numberHeld = countL >= kHeldAt;
 	v->dots = countL < kNoDotsAt;
-	v->nervous = rnd(100) < 30;
-	DrReasonKnobs(reasonL, v);
+	v->nervous = rnd(100) < kDrNervousPercent;
 	int lo, hi;
 	DrCountRange(countL, &lo, &hi);
 	switch (ailment) {
