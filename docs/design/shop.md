@@ -205,7 +205,8 @@ and no more than 3 are said before she can act.
 Orders are composed from short clips, never recorded whole. Customers are a high or a low voice (pitch 1.14 or
 0.88) and the helper who counts and explains is the default voice. The same vocabulary therefore exists three
 times (about 250 lines). `tools/gen_shop_lines.py` writes `tools/voice/play/shop.txt`; `tools/gen_voice.sh
-play/shop` makes the clips.
+play/shop` makes the clips; `uv run tools/level_shop_voice.py` then levels them (peaky words like "apple" come out
+4 dB quiet) and pads each with 0.02 s before and 0.10 s after, which is what the queue's gap timing assumes.
 
 All three voices speak at the same pace (speed 0.76, a little under Kokoro's default 0.88, so the words are
 unhurried). A pitch shift also changes tempo like a tape, so a customer line carries a tempo that puts the speed
