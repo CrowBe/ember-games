@@ -212,6 +212,8 @@ static const NSTimeInterval kDrTeachAgain = 6 * 86400;
 + (SKTexture *)earViewTexture;
 + (SKTexture *)mouthViewTexture;
 + (SKTexture *)handTexture;
++ (SKTexture *)doorGlowTexture;
++ (SKTexture *)pawTexture;
 + (SKTexture *)gaugeTexture;
 + (SKTexture *)tileTextureOfSize:(CGSize)size;
 @end

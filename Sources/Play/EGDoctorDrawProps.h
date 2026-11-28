@@ -545,6 +545,27 @@ DR_FN void DrDrawHand(DrCtx c) {
 	DrRRectO(c, -19, 6, 20, 58, 10, 0xFFFFFF, line, 3);                           // index finger
 }
 
+// A soft glow around the doorway while the next patient waits at the door: tap it.
+DR_FN void DrDrawDoorGlow(DrCtx c) {
+	DrBegin(c, 240, 450, 0, 0);
+	for (int i = 0; i < 6; i++) {
+		DrRRectPath(c, -108 - i * 2.0f, -208 - i * 2.0f, 216 + i * 4.0f, 416 + i * 4.0f, 22 + i * 3.0f);
+		DrStrokeHex(c, i % 2 ? 0xFFE066 : 0xFFF3B0, 0.09f + 0.045f * (5 - i));
+		DrStrokePath(c, 34 - i * 5.0f);
+	}
+	DrRRectPath(c, -104, -204, 208, 408, 22);
+	DrStrokeHex(c, 0xFFFFFF, 0.55f);
+	DrStrokePath(c, 4);
+}
+// A paw: how the patient holds a sore place, fans a hot face or scratches a spot.
+DR_FN void DrDrawPaw(DrCtx c) {
+	DrBegin(c, 64, 64, 0, 0);
+	const unsigned fur = 0xF3D9B5, line = 0xB98A57;
+	DrOvalO(c, 0, -6, 21, 19, fur, line, 3);
+	for (int i = 0; i < 3; i++) DrOvalO(c, -13 + i * 13, 16 - (i == 1 ? -3 : 0), 8.5f, 10, fur, line, 3);
+	DrOval(c, 0, -8, 9, 7, 0xE9A9A0, 0.8f);
+}
+
 #pragma mark - Where each tool works
 
 // The working tip of each tray icon (and of the dragged item) as an offset from the icon centre.

@@ -61,6 +61,8 @@
 + (SKTexture *)numeralTexture:(int)n { return DRAW(([NSString stringWithFormat:@"dr_num%d", n]), 64, 64, DrDrawNumeral(c, n)); }
 + (SKTexture *)earViewTexture { return DRAW(@"dr_earview", 220, 220, DrDrawEarView(c)); }
 + (SKTexture *)mouthViewTexture { return DRAW(@"dr_mouthview", 220, 220, DrDrawMouthView(c)); }
++ (SKTexture *)doorGlowTexture { return DRAW(@"dr_doorglow", 240, 450, DrDrawDoorGlow(c)); }
++ (SKTexture *)pawTexture { return DRAW(@"dr_paw", 64, 64, DrDrawPaw(c)); }
 + (SKTexture *)handTexture { return DRAW(@"dr_hand", 100, 136, DrDrawHand(c)); }
 + (SKTexture *)gaugeTexture {
 	return [EGArt textureNamed:@"dr_gauge" size:CGSizeMake(34, 130) draw:^(CGContextRef ctx, CGSize s) {
