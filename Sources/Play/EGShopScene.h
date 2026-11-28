@@ -1,5 +1,5 @@
 #import "EGScene.h"
 
-// Shop game (pretend play). Placeholder until the real game replaces this file.
+// Ember's Shop (pretend play): she is the shopkeeper. See docs/design/shop.md.
 @interface EGShopScene : EGScene <EGGame>
 @end
