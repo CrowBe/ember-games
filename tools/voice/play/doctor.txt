@@ -113,12 +113,12 @@ doctor_still_ankle|Hee hee! But my ankle still hurts.|pitch=1.18,speed=0.65
 doctor_still_thumb|Hee hee! But my thumb still hurts.|pitch=1.18,speed=0.65
 doctor_still_heel|Hee hee! But my heel still hurts.|pitch=1.18,speed=0.65
 doctor_still_eyebrow|Hee hee! But my eyebrow still hurts.|pitch=1.18,speed=0.65
-doctor_still_sniffles|Hee hee! But my nose is still sniffly.|pitch=1.18,speed=0.65
-doctor_still_fever|Hee hee! But I still feel hot.|pitch=1.18,speed=0.65
-doctor_still_spots|Hee hee! But I still have spots.|pitch=1.18,speed=0.65
-doctor_still_tummy|Hee hee! But my tummy still hurts.|pitch=1.18,speed=0.65
-doctor_still_break|Hee hee! But my bone still hurts.|pitch=1.18,speed=0.65
-doctor_still_ear|Hee hee! But my ear still tickles.|pitch=1.18,speed=0.65
+doctor_still_a_sniffles|Hee hee! But my nose is still sniffly.|pitch=1.18,speed=0.65
+doctor_still_a_fever|Hee hee! But I still feel hot.|pitch=1.18,speed=0.65
+doctor_still_a_spots|Hee hee! But I still have spots.|pitch=1.18,speed=0.65
+doctor_still_a_tummy|Hee hee! But my tummy still hurts.|pitch=1.18,speed=0.65
+doctor_still_a_break|Hee hee! But my bone still hurts.|pitch=1.18,speed=0.65
+doctor_still_a_ear|Hee hee! But my ear still tickles.|pitch=1.18,speed=0.65
 
 # Where: said once the right tool is picked up, and when it goes to the wrong place
 doctor_on_head|On my head!|pitch=1.18,speed=0.65
@@ -308,69 +308,3 @@ doctor_thanks_3|I feel happy again!|pitch=1.18,speed=0.65
 doctor_bye_1|Bye bye!|pitch=1.18,speed=0.65
 doctor_bye_2|See you soon!|pitch=1.18,speed=0.65
 doctor_chart_full|The sticker chart is full! Hooray!|speed=0.76
-
-# Legacy: used by the scene until it moves to the script. Removed with it.
-doctor_oneon_head|One on my head.|pitch=1.18,speed=0.76
-doctor_oneon_tummy|One on my tummy.|pitch=1.18,speed=0.76
-doctor_oneon_arm|One on my arm.|pitch=1.18,speed=0.76
-doctor_oneon_leg|One on my leg.|pitch=1.18,speed=0.76
-doctor_oneon_foot|One on my foot.|pitch=1.18,speed=0.76
-doctor_oneon_hand|One on my hand.|pitch=1.18,speed=0.76
-doctor_oneon_ear|One on my ear.|pitch=1.18,speed=0.76
-doctor_oneon_nose|One on my nose.|pitch=1.18,speed=0.76
-doctor_oneon_knee|One on my knee.|pitch=1.18,speed=0.76
-doctor_oneon_elbow|One on my elbow.|pitch=1.18,speed=0.76
-doctor_oneon_shoulder|One on my shoulder.|pitch=1.18,speed=0.76
-doctor_oneon_chin|One on my chin.|pitch=1.18,speed=0.76
-doctor_oneon_neck|One on my neck.|pitch=1.18,speed=0.76
-doctor_oneon_cheek|One on my cheek.|pitch=1.18,speed=0.76
-doctor_oneon_wrist|One on my wrist.|pitch=1.18,speed=0.76
-doctor_oneon_ankle|One on my ankle.|pitch=1.18,speed=0.76
-doctor_oneon_thumb|One on my thumb.|pitch=1.18,speed=0.76
-doctor_oneon_heel|One on my heel.|pitch=1.18,speed=0.76
-doctor_oneon_eyebrow|One on my eyebrow.|pitch=1.18,speed=0.76
-doctor_andon_head|And one on my head!|pitch=1.18,speed=0.76
-doctor_andon_tummy|And one on my tummy!|pitch=1.18,speed=0.76
-doctor_andon_arm|And one on my arm!|pitch=1.18,speed=0.76
-doctor_andon_leg|And one on my leg!|pitch=1.18,speed=0.76
-doctor_andon_foot|And one on my foot!|pitch=1.18,speed=0.76
-doctor_andon_hand|And one on my hand!|pitch=1.18,speed=0.76
-doctor_andon_ear|And one on my ear!|pitch=1.18,speed=0.76
-doctor_andon_nose|And one on my nose!|pitch=1.18,speed=0.76
-doctor_andon_knee|And one on my knee!|pitch=1.18,speed=0.76
-doctor_andon_elbow|And one on my elbow!|pitch=1.18,speed=0.76
-doctor_andon_shoulder|And one on my shoulder!|pitch=1.18,speed=0.76
-doctor_andon_chin|And one on my chin!|pitch=1.18,speed=0.76
-doctor_andon_neck|And one on my neck!|pitch=1.18,speed=0.76
-doctor_andon_cheek|And one on my cheek!|pitch=1.18,speed=0.76
-doctor_andon_wrist|And one on my wrist!|pitch=1.18,speed=0.76
-doctor_andon_ankle|And one on my ankle!|pitch=1.18,speed=0.76
-doctor_andon_thumb|And one on my thumb!|pitch=1.18,speed=0.76
-doctor_andon_heel|And one on my heel!|pitch=1.18,speed=0.76
-doctor_andon_eyebrow|And one on my eyebrow!|pitch=1.18,speed=0.76
-doctor_bump_2|Ouch! I have two bumps! I need two plasters.|pitch=1.18,speed=0.76
-doctor_whichtool|Which tool can help? Look in the tray!
-doctor_ask_bump|Ouch! I have a bump!|pitch=1.18,speed=0.76
-doctor_ask_sniffles|Achoo! My nose is all sniffly!|pitch=1.18,speed=0.76
-doctor_ask_fever|I feel hot and funny. Oh dear!|pitch=1.18,speed=0.76
-doctor_ask_spots|Look! I have spots all over!|pitch=1.18,speed=0.76
-doctor_ask_tummy|Ooh, my tummy hurts. It's rumbling!|pitch=1.18,speed=0.76
-doctor_ask_ear|Something is tickling my ear!|pitch=1.18,speed=0.76
-doctor_ask_break_arm|Ouch! I fell and hurt my arm. I can't move it!|pitch=1.18,speed=0.76
-doctor_ask_break_leg|Ouch! I fell and hurt my leg. I can't move it!|pitch=1.18,speed=0.76
-doctor_still_bump|Thank you! But I still have a bump.|pitch=1.18,speed=0.76
-doctor_watch|Watch me!
-doctor_fever_medicine|Medicine helps a fever. Let's give some!
-doctor_fever_gone|My fever is gone! I feel cool and calm.|pitch=1.18,speed=0.76
-doctor_tummy_bottle|A warm bottle helps a sore tummy!
-doctor_tap_tummy|Put the warm bottle on the tummy!
-doctor_pick_cast|A cast keeps it safe. Pick a colour!
-doctor_cast_done|Thank you! I can't wait to show everyone!|pitch=1.18,speed=0.76
-doctor_pick_tweezers|Use the tweezers to lift it out!
-doctor_thank_you|Thank you!|pitch=1.18,speed=0.76
-doctor_knock|Knock, knock! Can I come in?|pitch=1.18,speed=0.76
-doctor_feel_sad|I feel sad.|pitch=1.18,speed=0.76
-doctor_feel_scared|I feel a little bit scared.|pitch=1.18,speed=0.76
-doctor_dont_worry|Don't worry. Doctor Ember will take good care of you!
-doctor_feel_brave|That didn't hurt at all! I feel brave!|pitch=1.18,speed=0.76
-doctor_sticker|A sticker for the chart!

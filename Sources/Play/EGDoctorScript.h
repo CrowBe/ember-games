@@ -250,7 +250,7 @@ DR_FN void DrLinesStill(const DrVisit *v, int partsDone, DrLines *out) {
 		DrAdd(out, "doctor_still_%s", DrPartName(st->parts[0]));
 		return;
 	}
-	DrAdd(out, "doctor_still_%s", v->ailment == DrABreak ? "break" : DrAilmentName(v->ailment));
+	DrAdd(out, "doctor_still_a_%s", v->ailment == DrABreak ? "break" : DrAilmentName(v->ailment));
 }
 
 // The clue (L3) and the name (L4) for a step's tool.

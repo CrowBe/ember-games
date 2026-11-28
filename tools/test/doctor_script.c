@@ -64,6 +64,7 @@ static void loadVoices(const char *path) {
 			gV[gNV].len = bytes > 44 ? (bytes - 44) / 44100.0 : 0;   // 22.05 kHz, 16-bit mono
 			gV[gNV].haveWav = true;
 		}
+		for (int i = 0; i < gNV; i++) if (!strcmp(gV[i].name, name)) { fprintf(stderr, "two lines named %s\n", name); exit(2); }
 		gNV++;
 	}
 	fclose(f);
@@ -529,8 +530,10 @@ int main(int argc, char **argv) {
 	checkClipsExist(seen);
 	checkVisits();
 	if (gFailures) { fprintf(stderr, "%d failures\n", gFailures); return 1; }
-	int played = 0;
-	for (int i = 0; i < gNV; i++) played += seen[i];
-	printf("script OK (%d of %d clips are asked for by the builders)\n", played, gNV);
+	// Nothing in doctor.txt that nothing asks for: a line that no builder, and no literal in the scene,
+	// can reach costs a WAV and a regeneration for nothing.
+	for (int i = 0; i < gNV; i++) if (!seen[i]) fail("%s is in doctor.txt but nothing asks for it", gV[i].name);
+	if (gFailures) { fprintf(stderr, "%d failures\n", gFailures); return 1; }
+	printf("script OK (all %d clips are asked for, and play with the voice the script says)\n", gNV);
 	return 0;
 }
