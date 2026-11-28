@@ -4,6 +4,7 @@
 #import "EGDoctorScene.h"
 #import "EGSkill.h"
 #import "EGDoctorDrawProps.h"
+#import "EGDoctorScript.h"
 
 typedef NS_ENUM(int, DrPhase) { DrPhaseIdle, DrPhasePeek, DrPhaseEnter, DrPhaseTreat, DrPhaseLeave };
 
@@ -19,23 +20,13 @@ static inline NSString *DrClipNS(const char *kind, int n) {
 }
 // The kind of step a demo teaches ("Watch me!"), or nil for items that need none.
 static inline NSString *DrDemoKey(int tool) {
-	switch (tool) {
-		case DrPlaster: return @"plaster";
-		case DrTissue: return @"tissue";
-		case DrThermo: return @"thermo";
-		case DrSteth: return @"steth";
-		case DrMedicine: return @"dose";
-		case DrCream: return @"dab";
-		case DrXray: return @"xray";
-		case DrScope: return @"scope";
-		default: return nil;
-	}
+	const char *k = DrDemoName(tool);
+	return k ? @(k) : nil;
 }
 
 static const CGFloat kDrZPatient = 10;
 static const CGFloat kDrZTool = 30;
 static const CGFloat kDrZLens = 40;
-static const CGFloat kDrIdleStep = 9;        // seconds without a touch before the next nudge
 static const NSTimeInterval kDrTeachAgain = 6 * 86400;
 
 // A tool in the tray, or an item handed out in the middle of a visit (cast rolls, tweezers, warm bottle).
@@ -53,17 +44,20 @@ static const NSTimeInterval kDrTeachAgain = 6 * 86400;
 	EGSkill *_skBody, *_skCount, *_skReason;
 
 	// The room.
-	SKSpriteNode *_doorLeaf, *_chart;
+	SKSpriteNode *_doorLeaf, *_doorGlow, *_chart;
 	NSMutableArray<SKSpriteNode *> *_stickers;     // on the chart now
 	NSMutableArray<NSNumber *> *_chartAnimals;     // animal of each sticker (persisted)
 	NSMutableArray<DrToolNode *> *_tray;
 	NSMutableArray<DrToolNode *> *_items;          // contextual items on offer
 	SKNode *_voiceQueue;                           // pending speech runs here so it can be cancelled
+	DrSpeech _speech;                              // the speech queue: gaps, and what is never talked over
+	NSTimeInterval _lineStart[DR_MAXLINES];        // seconds from the last -say: until each of its lines starts (-1: dropped)
+	NSString *_effectChat;                         // the tool's own fun line, said only if the drop was not answered
 	SKSpriteNode *_hand;
 
 	// The patient.
 	SKNode *_patient, *_rig, *_fx;
-	SKSpriteNode *_body, *_head, *_face;
+	SKSpriteNode *_body, *_head, *_face, *_paw;
 	NSMutableArray<SKNode *> *_ailNodes;           // marks, spots, steam... removed when the visit ends
 	NSMutableArray<SKSpriteNode *> *_plasters;
 	NSMutableArray<SKSpriteNode *> *_spotNodes;
@@ -84,18 +78,17 @@ static const NSTimeInterval kDrTeachAgain = 6 * 86400;
 	NSMutableDictionary<NSString *, NSNumber *> *_taught;
 	DrPt _spots[10];
 	unsigned _spotMask;                            // spots already dabbed
-	BOOL _braveSaid, _nextGuided, _toolGlowOn, _found, _lensOver, _dabbedThisDrag;
+	BOOL _braveSaid, _found, _lensOver, _dabbedThisDrag;
 	NSTimeInterval _demoNarration;
-	int _peekKnocks;
+	int _peekStage;                                // DrPeekStage: what the door does next while she waits
 
-	// The step in progress.
-	BOOL _guided, _toolDone;
-	BOOL _toolHinted, _aimHinted, _countHinted, _shown;
-	int _wrongTools, _wrongTargets, _emptyDrops;
+	// The step in progress. The hint ladder (EGDoctorScript.h) is the one place that knows how much help
+	// has been given; idle time, wrong tools and the score all read it.
+	DrRun _run;
+	int _emptyDrops;
 	int _partsDone;                                // bit per plaster part done
 	int _counted;                                  // spoons given / spots dabbed
-	int _idleLevel;
-	CGFloat _idle;
+	CGFloat _idle;                                 // seconds since the last thing happened (negative while speech plays)
 	BOOL _stepScored;
 	int _stepsDone;
 	int _taps;                                     // visit-level: tools used (for the first reaction)
@@ -107,7 +100,7 @@ static const NSTimeInterval kDrTeachAgain = 6 * 86400;
 	CGPoint _dragOffset;
 	BOOL _toolBusy;                                // a tool is doing its thing
 	CGPoint _lastBlob;
-	NSTimeInterval _lastHum, _quietAt;
+	NSTimeInterval _lastHum;
 	SKNode *_lens;
 	SKSpriteNode *_lensScreen;
 	DrToolNode *_bottle;                           // the medicine bottle while it is docked
@@ -124,7 +117,9 @@ static const NSTimeInterval kDrTeachAgain = 6 * 86400;
 - (CGPoint)scenePoint:(DrPt)local;
 - (DrPt)localPoint:(CGPoint)scene;
 - (DrToolNode *)trayTool:(int)tool;
-- (NSTimeInterval)speak:(NSArray<NSString *> *)lines after:(NSTimeInterval)t;
+- (NSTimeInterval)say:(const DrLines *)lines after:(NSTimeInterval)t;
+- (NSTimeInterval)sayClip:(NSString *)clip after:(NSTimeInterval)t;
+- (BOOL)speechBusy;
 - (void)hush;
 - (void)setMood:(int)mood;
 - (void)flashMood:(int)mood for:(NSTimeInterval)d;
@@ -139,10 +134,14 @@ static const NSTimeInterval kDrTeachAgain = 6 * 86400;
 @interface EGDoctorScene (Visit)
 - (void)startNextVisit;
 - (void)knock;
+- (void)peekIdle;
 - (void)comeIn;
-- (void)beginStep:(int)i;
+- (void)beginStep:(int)i quietIn:(NSTimeInterval)quiet;
 - (void)idleTick;
 - (void)idleNudge;
+- (void)perform:(const DrBeat *)beat;
+- (void)restartGuided;
+- (void)wiggleTool:(DrToolNode *)t;
 - (void)noteInteraction;
 - (void)showAnswerHand;
 - (void)glowTool:(DrToolNode *)t on:(BOOL)on;
@@ -155,7 +154,7 @@ static const NSTimeInterval kDrTeachAgain = 6 * 86400;
 - (void)markTaught:(NSString *)key;
 - (void)setBaseMoodForProgress;
 - (void)maybeDemoAfter:(NSTimeInterval)dur;
-- (void)finishStepWithReaction:(NSArray<NSString *> *)lines;
+- (void)finishStepCast:(int)castColor;
 - (void)ringAnswer;
 - (CGPoint)answerPoint;
 - (CGPoint)earPoint;
@@ -179,6 +178,7 @@ static const NSTimeInterval kDrTeachAgain = 6 * 86400;
 - (CGPoint)tipOf:(DrToolNode *)t;
 - (void)pokeAt:(CGPoint)p;
 - (void)countPopup:(int)n at:(CGPoint)p;
+- (void)playSymptom;
 @end
 
 // Textures (EGDoctorArt.m).
@@ -212,6 +212,8 @@ static const NSTimeInterval kDrTeachAgain = 6 * 86400;
 + (SKTexture *)earViewTexture;
 + (SKTexture *)mouthViewTexture;
 + (SKTexture *)handTexture;
++ (SKTexture *)doorGlowTexture;
++ (SKTexture *)pawTexture;
 + (SKTexture *)gaugeTexture;
 + (SKTexture *)tileTextureOfSize:(CGSize)size;
 @end

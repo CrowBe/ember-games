@@ -1,14 +1,13 @@
 // Host-side test of the Doctor model (run via tools/test_doctor.sh).
 // Checks the body (every part reachable, none swallowed by a neighbour), the visit builder at every
-// level combination, the ailment order, spot placement, and that every voice clip it can name exists.
+// level combination, the ailment order and spot placement. Voice clips are checked in doctor_script.c.
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
 #include "EGDoctorModel.h"
 
-static char gVoices[2048][64];
-static int gNVoices, gFailures;
+static int gFailures;
 static unsigned gSeed = 12345;
 
 static unsigned rnd(unsigned n) {   // xorshift, deterministic
@@ -27,14 +26,6 @@ static void fail(const char *fmt, ...) {
 		fputc('\n', stderr);
 		va_end(ap);
 	}
-}
-
-static bool haveVoice(const char *name) {
-	for (int i = 0; i < gNVoices; i++) if (!strcmp(gVoices[i], name)) return true;
-	return false;
-}
-static void needVoice(const char *name) {
-	if (!haveVoice(name)) fail("missing voice clip %s", name);
 }
 
 static void checkBody(void) {
@@ -116,7 +107,6 @@ static void checkVisits(void) {
 							if (v.steps[1].count < lo || v.steps[1].count > hi) fail("dose %d outside %d..%d at %.1f", v.steps[1].count, lo, hi, c);
 						}
 						if (a == DrABreak && (v.limb < 0 || v.limb > 3)) fail("limb");
-						if (v.toolGlow == 0 && v.glowAfterWrong != 0) fail("baked glow with wrong-tool delay");
 					}
 				}
 	printf("visits %d (bump tiers %d/%d/%d, two-plaster visits %d, biggest dose %d)\n", made, tierSeen[1], tierSeen[2], tierSeen[3], twos, maxDose);
@@ -190,37 +180,11 @@ static void checkSpots(void) {
 	if (worst < 26) fail("spots only %.0f pt apart", worst);
 }
 
-static void checkClips(void) {
-	char b[64];
-	static const char *const kinds[] = { "bump", "name", "thats", "find", "oneon", "andon" };
-	for (int p = 0; p < DrPartCount; p++)
-		for (unsigned k = 0; k < sizeof kinds / sizeof *kinds; k++) needVoice(DrClip(b, sizeof b, kinds[k], DrPartTable()[p].name));
-	for (int n = 1; n <= kMaxCount; n++) { needVoice(DrClipN(b, sizeof b, "n", n)); needVoice(DrClipN(b, sizeof b, "spoons", n)); needVoice(DrClipN(b, sizeof b, "got", n)); }
-	for (int n = 1; n <= 10; n++) needVoice(DrClipN(b, sizeof b, "gone", n));
-	for (int c = 0; c < 6; c++) needVoice(DrClip(b, sizeof b, "cast", kCastColors[c]));
-	for (int t = 0; t < DrTrayCount; t++) needVoice(DrClip(b, sizeof b, "try", DrToolName(t)));
-	for (int a = 0; a < DrAilmentCount; a++) {
-		if (a == DrABreak) { needVoice("doctor_ask_break_arm"); needVoice("doctor_ask_break_leg"); }
-		else needVoice(DrClip(b, sizeof b, "ask", DrAilmentName(a)));
-		needVoice(DrClip(b, sizeof b, "still", DrAilmentName(a)));
-	}
-}
-
-int main(int argc, char **argv) {
-	if (argc > 1) {
-		FILE *f = fopen(argv[1], "r");
-		char line[128];
-		while (f && fgets(line, sizeof line, f) && gNVoices < 2048) {
-			line[strcspn(line, "\n")] = 0;
-			if (line[0]) strncpy(gVoices[gNVoices++], line, 63);
-		}
-		if (f) fclose(f);
-	}
+int main(void) {
 	checkBody();
 	checkVisits();
 	checkOrder();
 	checkSpots();
-	if (gNVoices) checkClips();
 	if (gFailures) { fprintf(stderr, "%d failures\n", gFailures); return 1; }
 	printf("OK\n");
 	return 0;

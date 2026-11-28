@@ -85,6 +85,8 @@ static void fPain(DrCtx c, int a, int b) { (void)a; (void)b; DrDrawPain(c); }
 static void fDrop(DrCtx c, int a, int b) { (void)a; (void)b; DrDrawDroplet(c); }
 static void fPuff(DrCtx c, int a, int b) { (void)a; (void)b; DrDrawPuff(c); }
 static void fRing(DrCtx c, int a, int b) { (void)a; (void)b; DrDrawRing(c); }
+static void fPaw(DrCtx c, int a, int b) { (void)a; (void)b; DrDrawPaw(c); }
+static void fDoorGlow(DrCtx c, int a, int b) { (void)a; (void)b; DrDrawDoorGlow(c); }
 static void fLady(DrCtx c, int a, int b) { (void)a; (void)b; DrDrawLadybird(c); }
 static void fDot(DrCtx c, int a, int b) { (void)b; DrDrawDot(c, a); }
 static void fNum(DrCtx c, int a, int b) { (void)b; DrDrawNumeral(c, a); }
@@ -107,6 +109,8 @@ static void propSheets(void) {
 	DrFn icons[8] = { fSteth, fThermo, fPlBox, fMed, fCream, fScan, fTissueBox, fScope };
 	for (int i = 0; i < 8; i++) place(c, DR_ICON, DR_ICON, DR_SLOT_W * i + DR_SLOT_W / 2, 768 - 82, 1, icons[i], 0, 0);
 	place(c, 100, 136, 700, 300, 1, fHand, 0, 0);
+	place(c, 240, 450, DR_DOOR_X, 768 - DR_DOOR_Y, 1, fDoorGlow, 0, 0);   // the glow while a patient waits at the door
+	place(c, 64, 64, 420, 768 - 300, 1, fPaw, 0, 0);
 	save(c, surf, "scene");
 
 	c = newSheet(1500, 700, &surf, 0.9, 0.93, 0.9);

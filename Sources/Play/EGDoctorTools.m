@@ -258,6 +258,8 @@ static const CGPoint kBottleDock = { 745, 410 };
 	_viewLady = nil;
 	[_gauge removeFromParent];
 	_gauge = nil;
+	[_paw removeAllActions];
+	_paw.hidden = YES;
 	_lens.hidden = YES;
 	_found = NO;
 	_lensOver = NO;
@@ -299,6 +301,7 @@ static const CGPoint kBottleDock = { 745, 410 };
 	NSTimeInterval d = 0.8;
 	BOOL judged = YES;     // does the drop go on to -judge?
 	BOOL goHome = YES;
+	_effectChat = nil;     // an effect may set the tool's own fun line; it is said only if the drop is not answered
 	switch (t.tool) {
 		case DrSteth: d = [self effectSteth:t part:part at:local]; break;
 		case DrThermo: d = [self effectThermo:t at:local]; break;
@@ -319,7 +322,10 @@ static const CGPoint kBottleDock = { 745, 410 };
 	[self later:d run:^(EGDoctorScene *s) {
 		s->_toolBusy = NO;
 		if (goHome) [s sendHome:t];
-		if (judged) [s judge:t part:part side:side];
+		BOOL answered = judged && [s judge:t part:part side:side];
+		NSString *chat = s->_effectChat;
+		s->_effectChat = nil;
+		if (!answered && chat && !s->_demoing) [s sayClip:chat after:0];
 	}];
 }
 
@@ -363,7 +369,7 @@ static const CGPoint kBottleDock = { 745, 410 };
 		[self flashMood:DrMoodGiggle for:1.0];
 		[self after:0.3 run:^{ [EGSound play:@"doctor_giggle"]; }];
 	}
-	if (!tummyAche && CACurrentMediaTime() >= _quietAt && !_demoing) [self speak:@[ torso ? @"doctor_heartbeat" : @"doctor_tickle" ] after:1.0];
+	if (!tummyAche && !_demoing) _effectChat = torso ? @"doctor_heartbeat" : @"doctor_tickle";
 	return 1.7;
 }
 
@@ -395,9 +401,9 @@ static const CGPoint kBottleDock = { 745, 410 };
 		} else {
 			[EGSound play:@"sparkle" volume:0.6];
 			[self burstAt:self->_gauge.position color:EGRGB(120, 230, 150) count:6];
-			if (!self->_demoing) [self speak:@[ @"doctor_temp_ok" ] after:0];
 		}
 	}];
+	if (!fever && !_demoing) _effectChat = @"doctor_temp_ok";
 	SKNode *g = _gauge;
 	[g runAction:[SKAction sequence:@[ [SKAction waitForDuration:3.0], [SKAction fadeOutWithDuration:0.3], [SKAction removeFromParent] ]]];
 	return 2.5;
@@ -428,14 +434,8 @@ static const CGPoint kBottleDock = { 745, 410 };
 	[self stickPlasterAt:local part:part side:side];
 	[self flashMood:DrMoodOoh for:0.5];
 	[self hideMarkForPart:part];
-	// Naming the part is the point: "Knee!" every time a plaster goes on.
-	if (!_demoing) {
-		DrStep *st = [self step];
-		BOOL wanted = st && st->tool == DrPlaster;
-		[self hush];
-		[self speak:@[ DrClipS("name", DrPartTable()[part].name) ] after:0.05];
-		(void)wanted;
-	}
+	// Naming the part is vocabulary, but only when nothing else answers the drop.
+	if (!_demoing) _effectChat = DrClipS("name", DrPartTable()[part].name);
 	[t runAction:[SKAction sequence:@[ [SKAction scaleTo:t.homeScale * 1.4 duration:0.06], [SKAction scaleTo:t.homeScale * 1.1 duration:0.08] ]]];
 	return 0.35;
 }
@@ -458,7 +458,7 @@ static const CGPoint kBottleDock = { 745, 410 };
 		[self flashMood:DrMoodOoh for:0.4];
 	}];
 	[self after:0.9 run:^{ [self flashMood:DrMoodHappy for:0.8]; }];
-	if (CACurrentMediaTime() >= _quietAt && !_demoing) [self speak:@[ @"doctor_yummy" ] after:0.9];
+	if (!_demoing) _effectChat = @"doctor_yummy";
 	return 1.5;
 }
 
@@ -546,7 +546,7 @@ static const CGPoint kBottleDock = { 745, 410 };
 	if (part == DrChin || part == DrNose || part == DrCheek) {
 		[self openBubble:[EGDoctorScene mouthViewTexture] at:CGPointMake(DR_PATIENT_X + 190, DR_PATIENT_Y + 200)];
 		[self flashMood:DrMoodOoh for:2.0];
-		if (!_demoing) [self speak:@[ @"doctor_aaah" ] after:0.2];
+		if (!_demoing) _effectChat = @"doctor_aaah";
 		SKSpriteNode *b = _viewBubble;
 		[self after:2.2 run:^{ if (self->_viewBubble == b) [self closeBubble]; }];
 		return 1.0;
@@ -619,98 +619,66 @@ static const CGPoint kBottleDock = { 745, 410 };
 
 #pragma mark - Judging a drop
 
+// A wrong tool did its pretend effect. The patient says it still hurts and the ladder moves up one
+// rung: the question again, a wiggle, a clue, the name, then the hand.
 - (void)wrongToolUsed:(DrToolNode *)t {
-	DrStep *st = [self step];
-	if (!st) return;
-	_wrongTools++;
-	_toolHinted = YES;
-	NSMutableArray *say = [NSMutableArray array];
-	[say addObject:DrClipS("still", DrAilmentName(_visit.ailment))];
-	if (st->tool < DrTrayCount) {
-		[say addObject:(_visit.namesTool || _wrongTools >= 2) ? DrClipS("try", DrToolName(st->tool)) : @"doctor_whichtool"];
-		if (_wrongTools >= MAX(1, _visit.glowAfterWrong)) {
-			_toolGlowOn = YES;
-			[self glowTool:[self trayTool:st->tool] on:YES];
-		}
-	} else {
-		switch (st->tool) {
-			case DrCastRoll: [say addObject:@"doctor_pick_cast"]; break;
-			case DrTweezers: [say addObject:@"doctor_pick_tweezers"]; break;
-			default: [say addObject:@"doctor_tap_tummy"]; break;
-		}
-		for (DrToolNode *i in _items) [self glowTool:i on:YES];
-	}
-	NSTimeInterval dur = [self speak:say after:0.2];
-	_idle = -dur;
-	if (_wrongTools >= 3) [self laterStep:dur run:^(EGDoctorScene *s) { [s showAnswerHand]; }];
+	if (![self step] || _demoing) return;
+	DrBeat b;
+	DrRunWrongTool(&_run, _partsDone, DrRnd, &b);
+	[self perform:&b];
 }
 
-// The right tool, but not where it was needed: the patient says what that is and where the
-// problem is, and the spot glows. A second miss has the hand show the way.
+// The right tool, but not where it was needed: the patient says what that is and where the problem
+// is, and the spot glows. A second miss has the hand show the way.
 - (void)wrongTargetTouched:(int)touched {
-	DrStep *st = [self step];
-	if (!st) return;
-	_wrongTargets++;
-	_aimHinted = YES;
-	int want = st->parts[0];
-	if (st->nparts == 2 && (_partsDone & 1)) want = st->parts[1];
-	if (want < 0) return;
-	NSArray *say = @[ DrClipS("thats", DrPartTable()[touched].name), DrClipS("find", DrPartTable()[want].name) ];
-	NSTimeInterval dur = [self speak:say after:0.2];
-	_idle = -dur;
-	[self ringAnswer];
-	if (_wrongTargets >= 2) [self laterStep:dur run:^(EGDoctorScene *s) { [s showAnswerHand]; }];
+	if (![self step]) return;
+	DrBeat b;
+	DrRunWrongAim(&_run, touched, _partsDone, &b);
+	[self perform:&b];
 }
 
-- (void)judge:(DrToolNode *)t part:(int)part side:(int)side {
+// Judges a drop. YES when it was answered (something was said, or the step finished), so that the
+// tool's own fun line stays quiet.
+- (BOOL)judge:(DrToolNode *)t part:(int)part side:(int)side {
 	DrStep *st = [self step];
-	if (!st || _demoing || _phase != DrPhaseTreat) return;
+	if (!st || _demoing || _phase != DrPhaseTreat) return NO;
 	if (t.tool != st->tool) {
 		[self wrongToolUsed:t];
-		return;
+		return YES;
 	}
-	_toolDone = YES;
+	DrBeat b;
 	switch (st->kind) {
-		case DrUse: [self judgeUse:t part:part side:side]; break;
+		case DrUse:
+			[self judgeUse:t part:part side:side];
+			return YES;
 		case DrFind:
-			if (st->tool == DrScope) {
-				if (part != DrEar) break;                           // looked somewhere else: just pretend play
-				if (side == _visit.side) {
-					[self finishStepWithReaction:@[ @"doctor_ladybird", @"doctor_pick_tweezers" ]];
-				} else {
-					_wrongTargets++;
-					_aimHinted = YES;
-					NSTimeInterval dur = [self speak:@[ @"doctor_nothing_here" ] after:0.2];
-					_idle = -dur;
-					if (_wrongTargets >= 2) [self ringPart:DrEar side:_visit.side];
-				}
+			if (st->tool != DrScope || part != DrEar) return NO;     // looking somewhere else: just pretend play
+			if (side == _visit.side) {
+				[self finishStepCast:0];
+			} else {
+				DrRunWrongSide(&_run, &b);
+				[self perform:&b];
 			}
-			break;
+			return YES;
 		case DrWrap: {
 			int type = DrLimbOf(part);
 			BOOL right = type == (_visit.limb < 2 ? 0 : 1) && side == (_visit.limb & 1);
 			if (right) {
-				[self finishStepWithReaction:@[ DrClipS("cast", kCastColors[t.variant]), @"doctor_cast_done" ]];
+				[self finishStepCast:t.variant];
 			} else {
-				_wrongTargets++;
-				_aimHinted = YES;
-				NSString *thats = DrClipS("thats", DrPartTable()[part].name);
-				NSTimeInterval dur = [self speak:@[ thats, DrClipS("find", _visit.limb < 2 ? "arm" : "leg") ] after:0.2];
-				_idle = -dur;
-				[self ringPoint:DrBreakPoint(_visit.limb) radius:50];
-				if (_wrongTargets >= 2) [self laterStep:dur run:^(EGDoctorScene *s) { [s showAnswerHand]; }];
+				DrRunWrongAim(&_run, part, _partsDone, &b);
+				[self perform:&b];
 			}
-			break;
+			return YES;
 		}
 		case DrDab:
 			// Cream dropped where there is no spot: the first time is fine, then say what to do.
-			if (!_dabbedThisDrag && ++_emptyDrops >= 2 && !_countHinted) {
-				_countHinted = YES;
-				NSTimeInterval dur = [self speak:@[ @"doctor_dab_spots" ] after:0.2];
-				_idle = -dur;
+			if (!_dabbedThisDrag && ++_emptyDrops >= 2 && _run.doRung == DrDoQuiet) {
+				[self idleNudge];
+				return YES;
 			}
-			break;
-		default: break;
+			return NO;
+		default: return NO;
 	}
 }
 
@@ -727,55 +695,25 @@ static const CGPoint kBottleDock = { 745, 410 };
 	}
 	_partsDone |= 1 << hitIdx;
 	BOOL all = __builtin_popcount(_partsDone) >= st->nparts;
-	switch (st->tool) {
-		case DrPlaster: {
-			if (!all) {
-				[self setBaseMoodForProgress];
-				[EGSound play:@"sparkle" volume:0.5];
-				int other = st->parts[hitIdx == 0 ? 1 : 0];
-				[self speak:@[ DrClipS("andon", DrPartTable()[other].name) ] after:0.1];   // after "Elbow!"
-				return;
-			}
-			[self finishStepWithReaction:@[ [NSString stringWithFormat:@"doctor_better_%d", 1 + (int)DrRnd(3)] ]];
-			break;
-		}
-		case DrTissue:
-			[self finishStepWithReaction:@[ [NSString stringWithFormat:@"doctor_better_%d", 1 + (int)DrRnd(3)] ]];
-			break;
-		case DrThermo: {
-			NSMutableArray *lines = [NSMutableArray array];
-			if (_visit.ailment == DrAFever) {
-				[lines addObject:@"doctor_hot_reading"];
-				DrStep *next = &_visit.steps[1];
-				if (_visit.namesFollowUp) [lines addObject:@"doctor_fever_medicine"];
-				if (_visit.numberHeld) [lines addObject:@"doctor_readbottle"];
-				else [lines addObject:DrClipNS("spoons", next->count)];
-			}
-			[self finishStepWithReaction:lines];
-			break;
-		}
-		case DrSteth:
-			[self finishStepWithReaction:@[ @"doctor_gurgle", @"doctor_tummy_bottle" ]];
-			break;
-		case DrWarmBottle:
-			[self finishStepWithReaction:@[ @"doctor_tummy_better" ]];
-			break;
-		case DrTweezers:
-			[self releaseLadybird];
-			[self removeAilmentNamed:@"pain"];
-			[self finishStepWithReaction:@[ @"doctor_ladybird_gone" ]];
-			break;
-		default:
-			[self finishStepWithReaction:@[ @"doctor_thank_you" ]];
-			break;
+	if (!all) {
+		// The first of two plasters is on: remind her of the other bump.
+		[self setBaseMoodForProgress];
+		[EGSound play:@"sparkle" volume:0.5];
+		int other = st->parts[hitIdx == 0 ? 1 : 0];
+		_idle = -[self sayClip:DrClipS("and", DrPartTable()[other].name) after:0.1];
+		return;
 	}
+	if (st->tool == DrTweezers) {
+		[self releaseLadybird];
+		[self removeAilmentNamed:@"pain"];
+	}
+	[self finishStepCast:0];
 }
 
 #pragma mark - Medicine
 
 - (void)dockBottle:(DrToolNode *)t {
 	_bottle = t;
-	_toolDone = YES;
 	[t removeActionForKey:@"move"];
 	SKAction *m = [SKAction group:@[ [SKAction moveTo:kBottleDock duration:0.4], [SKAction scaleTo:1.3 duration:0.4], [SKAction rotateToAngle:0 duration:0.2] ]];
 	m.timingMode = SKActionTimingEaseOut;
@@ -807,8 +745,9 @@ static const CGPoint kBottleDock = { 745, 410 };
 	[EGSound play:@"doctor_pop" volume:0.6];
 	if (!_demoing) {
 		[self hush];
-		NSTimeInterval dur = [self speak:@[ @"doctor_tap_spoon" ] after:0.4];
-		_idle = -dur;
+		DrLines l = { 0 };
+		DrLinesDock(&_visit, _stepIdx, &l);
+		_idle = -[self say:&l after:0.4];
 	}
 }
 
@@ -852,7 +791,7 @@ static const CGPoint kBottleDock = { 745, 410 };
 		[EGSound play:@"doctor_gulp"];
 		[s flashMood:DrMoodOoh for:0.5];
 		[s countPopup:k at:CGPointMake(mouth.x - 70, mouth.y + 30)];
-		[s speak:@[ DrClipNS("n", k) ] after:0];
+		[s sayClip:DrClipNS("n", k) after:0];
 		if (k <= (int)s->_doseDots.count) {
 			SKSpriteNode *dot = s->_doseDots[k - 1];
 			dot.texture = [EGDoctorScene dotTexture:YES];
@@ -868,7 +807,7 @@ static const CGPoint kBottleDock = { 745, 410 };
 		[s removeAilmentNamed:@"flush"];
 		[s removeAilmentNamed:@"steam"];
 		[s removeAilmentNamed:@"sweat"];
-		[s finishStepWithReaction:@[ DrClipNS("got", cur->count), @"doctor_fever_gone" ]];
+		[s finishStepCast:0];
 	}];
 }
 
@@ -879,7 +818,6 @@ static const CGPoint kBottleDock = { 745, 410 };
 	DrStep *st = [self step];
 	BOOL over = _phase == DrPhaseTreat && DrHit(local, _visit.animal, NULL, NULL);
 	if (!over) return;
-	if (st && st->kind == DrDab && !_demoing) _toolDone = YES;
 	// A spot under the tip gets dabbed and counted.
 	if (st && st->kind == DrDab) {
 		for (int i = 0; i < (int)_spotNodes.count; i++) {
@@ -895,7 +833,7 @@ static const CGPoint kBottleDock = { 745, 410 };
 	SKSpriteNode *b = [self blobAt:local];
 	[EGSound play:@"doctor_cream" volume:0.5];
 	[b runAction:[SKAction sequence:@[ [SKAction waitForDuration:2.5], [SKAction fadeOutWithDuration:0.6], [SKAction removeFromParent] ]]];
-	if (CACurrentMediaTime() >= _quietAt && arc4random_uniform(4) == 0 && !_demoing) [self speak:@[ @"doctor_cool_cream" ] after:0];
+	if (arc4random_uniform(4) == 0 && !_demoing) [self sayClip:@"doctor_cool_cream" after:0];
 }
 
 - (void)dabSpot:(int)i {
@@ -913,14 +851,14 @@ static const CGPoint kBottleDock = { 745, 410 };
 	[EGSound play:@"doctor_cream"];
 	[self burstAt:[self scenePoint:_spots[i]] color:EGRGB(255, 255, 255) count:4];
 	[self countPopup:k at:CGPointMake([self scenePoint:_spots[i]].x, [self scenePoint:_spots[i]].y + 50)];
-	[self speak:@[ DrClipNS("n", k) ] after:0];
+	[self sayClip:DrClipNS("n", k) after:0];
 	[self setBaseMoodForProgress];
 	[self flashMood:DrMoodGiggle for:0.5];
 	[self noteInteraction];
 	if (k >= st->count) {
 		[self later:0.5 run:^(EGDoctorScene *s) {
 			DrStep *cur = [s step];
-			if (cur) [s finishStepWithReaction:@[ DrClipNS("gone", cur->count) ]];
+			if (cur) [s finishStepCast:0];
 		}];
 		_toolBusy = YES;
 		[self later:0.9 run:^(EGDoctorScene *s) { s->_toolBusy = NO; }];
@@ -965,11 +903,7 @@ static const CGPoint kBottleDock = { 745, 410 };
 	BOOL over = DrHit(local, _visit.animal, NULL, NULL);
 	if (over && !_lensOver) {
 		_lensOver = YES;
-		DrStep *st = [self step];
-		if (st && st->tool == DrXray) _toolDone = YES;
-		if (!_demoing && !_found && CACurrentMediaTime() >= _quietAt) {
-			[self speak:@[ @"doctor_bones" ] after:0.1];
-		}
+		if (!_demoing && !_found) [self sayClip:@"doctor_bones" after:0.1];
 	}
 	DrStep *st = [self step];
 	if (st && st->kind == DrFind && st->tool == DrXray && !_demoing && !_found && _phase == DrPhaseTreat) {
@@ -995,8 +929,110 @@ static const CGPoint kBottleDock = { 745, 410 };
 		s->_found = NO;
 		s->_lensOver = NO;
 		s->_toolBusy = NO;
-		[s finishStepWithReaction:@[ @"doctor_found_crack", @"doctor_pick_cast" ]];
+		[s finishStepCast:0];
 	}];
+}
+
+#pragma mark - The symptom, shown
+
+// The paw goes to a place on the patient and does its motion there, then leaves.
+- (void)pawAt:(DrPt)p motion:(SKAction *)motion {
+	[_paw removeAllActions];
+	_paw.position = CGPointMake(p.x, p.y);
+	_paw.zRotation = 0;
+	_paw.alpha = 0;
+	_paw.hidden = NO;
+	[_paw runAction:[SKAction sequence:@[ [SKAction fadeInWithDuration:0.15], motion, [SKAction fadeOutWithDuration:0.2], [SKAction hide] ]] withKey:@"symptom"];
+}
+
+- (SKAction *)rubFor:(int)times {
+	return [SKAction repeatAction:[SKAction sequence:@[ [SKAction moveByX:10 y:6 duration:0.12], [SKAction moveByX:-20 y:-12 duration:0.24],
+		[SKAction moveByX:10 y:6 duration:0.12] ]] count:times];
+}
+
+// What is wrong, as the patient shows it: it holds the sore place, fans a hot face, scratches the
+// spots, sneezes, holds a rumbling tummy, cradles a hurt limb, shakes its head at a tickly ear.
+// Plays when the symptom is said, and again whenever the ladder replays it.
+- (void)playSymptom {
+	if (_phase != DrPhaseTreat) return;
+	DrStep *st = &_visit.steps[0];
+	int side = _visit.side;
+	SKAction *wince = [SKAction sequence:@[ [SKAction scaleXTo:0.97 y:0.96 duration:0.12], [SKAction scaleTo:1 duration:0.15],
+		[SKAction scaleXTo:0.97 y:0.96 duration:0.12], [SKAction scaleTo:1 duration:0.15] ]];
+	switch (_visit.ailment) {
+		case DrABump: {
+			// Holding the bump. Once the word is all she has, the mark and the paw would give it away.
+			if (_visit.markShown) {
+				for (int k = 0; k < st->nparts; k++) {
+					if (_partsDone & (1 << k)) continue;
+					DrSpot sp[4];
+					int n = DrPartSpots(st->parts[k], _visit.animal, sp);
+					int pick = 0;
+					for (int i = 0; i < n; i++) if (sp[i].side < 0 || sp[i].side == side) { pick = i; break; }
+					[self pawAt:(DrPt){ sp[pick].c.x, sp[pick].c.y } motion:[self rubFor:3]];
+					break;
+				}
+			}
+			[_rig runAction:wince withKey:@"symptom"];
+			break;
+		}
+		case DrASniffles: {
+			// ah... ah... choo: a lean back, then a jerk forward, a puff and the sneeze.
+			[_rig runAction:[SKAction sequence:@[ [SKAction rotateToAngle:-0.07 duration:0.35], [SKAction rotateToAngle:-0.07 duration:0.1],
+				[SKAction rotateToAngle:0.1 duration:0.08], [SKAction rotateToAngle:0 duration:0.25] ]] withKey:@"symptom"];
+			[self laterStep:0.43 run:^(EGDoctorScene *s) {
+				[EGSound play:@"doctor_sneeze" volume:0.8];
+				[s flashMood:DrMoodAchoo for:0.9];
+				[s burstAt:[s scenePoint:(DrPt){ 0, 215 }] color:EGRGB(255, 255, 255) count:5 texture:[EGDoctorScene puffTexture] spread:70];
+			}];
+			break;
+		}
+		case DrAFever: {
+			// Fanning a hot face, red cheeks and steam already showing.
+			SKAction *fan = [SKAction repeatAction:[SKAction sequence:@[ [SKAction rotateToAngle:0.5 duration:0.15], [SKAction rotateToAngle:-0.5 duration:0.3],
+				[SKAction rotateToAngle:0 duration:0.15] ]] count:3];
+			[self pawAt:(DrPt){ 84, 236 } motion:fan];
+			[self flashMood:DrMoodOoh for:1.2];
+			break;
+		}
+		case DrASpots: {
+			// Scratching the spots, one then another.
+			SKAction *scratch = [SKAction repeatAction:[SKAction sequence:@[ [SKAction moveByX:8 y:-4 duration:0.08], [SKAction moveByX:-16 y:8 duration:0.16],
+				[SKAction moveByX:8 y:-4 duration:0.08] ]] count:4];
+			if (_spotNodes.count) [self pawAt:_spots[0] motion:scratch];
+			for (int i = 0; i < (int)_spotNodes.count && i < 3; i++) {
+				SKSpriteNode *spot = _spotNodes[i];
+				[spot runAction:[SKAction sequence:@[ [SKAction scaleTo:1.35 duration:0.15], [SKAction scaleTo:1 duration:0.15] ]] withKey:@"symptom"];
+			}
+			break;
+		}
+		case DrATummy: {
+			[EGSound play:@"doctor_rumble" volume:0.6];
+			[self pawAt:(DrPt){ 0, 62 } motion:[self rubFor:3]];
+			[_rig runAction:wince withKey:@"symptom"];
+			break;
+		}
+		case DrABreak: {
+			// A limp limb, held and cradled.
+			DrPt b = DrBreakPoint(_visit.limb);
+			[self pawAt:(DrPt){ b.x + (b.x < 0 ? -34 : 34), b.y + 12 } motion:[SKAction sequence:@[ [SKAction moveByX:0 y:6 duration:0.25], [SKAction moveByX:0 y:-6 duration:0.25],
+				[SKAction moveByX:0 y:6 duration:0.25], [SKAction moveByX:0 y:-6 duration:0.25] ]]];
+			[_rig runAction:[SKAction sequence:@[ [SKAction rotateToAngle:b.x < 0 ? 0.05 : -0.05 duration:0.3], [SKAction waitForDuration:0.5], [SKAction rotateToAngle:0 duration:0.3] ]] withKey:@"symptom"];
+			break;
+		}
+		default: {
+			// A tickly ear: the head shakes and a paw flaps at the ear.
+			SKAction *shake = [SKAction repeatAction:[SKAction sequence:@[ [SKAction rotateToAngle:0.1 duration:0.1], [SKAction rotateToAngle:-0.1 duration:0.2],
+				[SKAction rotateToAngle:0 duration:0.1] ]] count:3];
+			[_head runAction:shake withKey:@"symptom"];
+			[_face runAction:[shake copy] withKey:@"symptom"];
+			DrSpot sp[4];
+			int n = DrPartSpots(DrEar, _visit.animal, sp);
+			for (int i = 0; i < n; i++) if (sp[i].side == side) [self pawAt:(DrPt){ sp[i].c.x + (side ? 20 : -20), sp[i].c.y - 6 } motion:[self rubFor:3]];
+			[EGSound play:@"doctor_ladybird" volume:0.3];
+			break;
+		}
+	}
 }
 
 #pragma mark - Poking the patient
@@ -1009,17 +1045,14 @@ static const CGPoint kBottleDock = { 745, 410 };
 	[self flashMood:DrMoodGiggle for:0.9];
 	[_rig runAction:[SKAction sequence:@[ [SKAction scaleTo:1.03 duration:0.08], [SKAction scaleTo:1 duration:0.12] ]]];
 	[self burstAt:p color:EGRGB(255, 190, 210) count:4 texture:[EGArt heart] spread:60];
-	if (CACurrentMediaTime() >= _quietAt) {
-		[self hush];
-		[self speak:@[ DrClipS("name", DrPartTable()[part].name) ] after:0.15];
-	}
+	[self sayClip:DrClipS("name", DrPartTable()[part].name) after:0.15];
 }
 
 #pragma mark - "Watch me!"
 
 // The hand carries a tool from the tray to a place and lets go there. The effect runs on arrival.
 - (void)demoCarry:(DrToolNode *)t toLocal:(DrPt)dest effect:(dispatch_block_t)effect done:(dispatch_block_t)done {
-	NSTimeInterval wait = MAX(1.0, _demoNarration - 3.6);   // let the voice finish before the hand lets go
+	NSTimeInterval wait = MAX(1.6, _demoNarration - 2.2);   // let the effect play and the voice finish before the hand lets go
 	CGPoint target = [self scenePoint:dest];
 	DrFPt tip = DrToolTip(t.tool);
 	CGPoint end = CGPointMake(target.x - tip.x * t.homeScale * 1.18, target.y - tip.y * t.homeScale * 1.18);
@@ -1054,21 +1087,13 @@ static const CGPoint kBottleDock = { 745, 410 };
 		[SKAction runBlock:^{ if (done) done(); }] ]] withKey:@"demo"];
 }
 
-// Back to her turn: the demo is over, the right tool glows and the voice says "Your turn!".
-- (void)endDemoGuided:(BOOL)stepStillOpen ring:(BOOL)ring {
+// Back to her turn: the demo is over, the right tool glows with a ring on the target, and the voice says
+// "Your turn!". The ladder restarts on its guided row, so this try can never score as Solo.
+- (void)endDemoGuided {
 	_demoing = NO;
-	if (stepStillOpen) _guided = YES; else _nextGuided = YES;
-	DrStep *st = [self step];
-	if (st && stepStillOpen) {
-		if (st->tool < DrTrayCount) {
-			_toolGlowOn = YES;
-			[self glowTool:[self trayTool:st->tool] on:YES];
-		}
-		if (ring) [self ringAnswer];
-	}
+	[self restartGuided];
 	[self hush];
-	NSTimeInterval dur = [self speak:@[ @"doctor_yourturn" ] after:0.1];
-	_idle = -dur;
+	_idle = -[self sayClip:@"doctor_yourturn" after:0.1];
 }
 
 - (void)demoCurrentStep {
@@ -1080,7 +1105,7 @@ static const CGPoint kBottleDock = { 745, 410 };
 	[self markTaught:key];
 	_busy = NO;
 	[self hush];
-	_demoNarration = [self speak:@[ @"doctor_watch", [@"doctor_demo_" stringByAppendingString:key] ] after:0.05];
+	_demoNarration = [self sayClip:[@"doctor_demo_" stringByAppendingString:key] after:0.05];
 	DrToolNode *t = [self trayTool:st->tool];
 	__weak EGDoctorScene *ws = self;
 	// A place on the patient that is not the answer.
@@ -1093,7 +1118,7 @@ static const CGPoint kBottleDock = { 745, 410 };
 	switch (st->tool) {
 		case DrPlaster: {
 			[self demoCarry:t toLocal:decoyPt effect:^{ EGDoctorScene *s = ws; [s stickPlasterAt:decoyPt part:decoy side:decoySide]; [s flashMood:DrMoodOoh for:0.5]; }
-				done:^{ EGDoctorScene *s = ws; [s sendHome:t]; [s endDemoGuided:YES ring:YES]; }];
+				done:^{ EGDoctorScene *s = ws; [s sendHome:t]; [s endDemoGuided]; }];
 			break;
 		}
 		case DrTissue: {
@@ -1101,7 +1126,7 @@ static const CGPoint kBottleDock = { 745, 410 };
 			DrPartSpots(DrCheek, _visit.animal, cs);
 			DrPt cheek = { cs[0].c.x, cs[0].c.y };
 			[self demoCarry:t toLocal:cheek effect:^{ EGDoctorScene *s = ws; [s effectTissue:t part:DrCheek at:cheek]; }
-				done:^{ EGDoctorScene *s = ws; [s sendHome:t]; [s endDemoGuided:YES ring:YES]; }];
+				done:^{ EGDoctorScene *s = ws; [s sendHome:t]; [s endDemoGuided]; }];
 			break;
 		}
 		case DrSteth: {
@@ -1109,7 +1134,7 @@ static const CGPoint kBottleDock = { 745, 410 };
 			DrPartSpots(DrShoulder, _visit.animal, ss);
 			DrPt sh = { ss[0].c.x, ss[0].c.y };
 			[self demoCarry:t toLocal:sh effect:^{ EGDoctorScene *s = ws; [s effectSteth:t part:DrShoulder at:sh]; }
-				done:^{ EGDoctorScene *s = ws; [s sendHome:t]; [s endDemoGuided:YES ring:YES]; }];
+				done:^{ EGDoctorScene *s = ws; [s sendHome:t]; [s endDemoGuided]; }];
 			break;
 		}
 		case DrThermo: {
@@ -1118,9 +1143,7 @@ static const CGPoint kBottleDock = { 745, 410 };
 					EGDoctorScene *s = ws;
 					[s sendHome:t];
 					s->_demoing = NO;
-					s->_toolDone = YES;
-					s->_guided = YES;
-					s->_nextGuided = YES;
+					s->_run.guided = YES;    // the hand took the thermometer: it cannot score as hers
 					[s judgeUse:t part:-1 side:-1];
 				}];
 			break;
@@ -1131,13 +1154,13 @@ static const CGPoint kBottleDock = { 745, 410 };
 					EGDoctorScene *s = ws;
 					s->_toolBusy = NO;
 					[s pourSpoon];
-					[s later:1.6 run:^(EGDoctorScene *s2) { [s2 endDemoGuided:YES ring:NO]; }];
+					[s later:1.6 run:^(EGDoctorScene *s2) { [s2 endDemoGuided]; }];
 				}];
 			break;
 		}
 		case DrCream: {
-			[self demoCarry:t toLocal:_spots[0] effect:^{ EGDoctorScene *s = ws; s->_toolDone = YES; [s dabSpot:0]; }
-				done:^{ EGDoctorScene *s = ws; [s sendHome:t]; [s endDemoGuided:YES ring:NO]; }];
+			[self demoCarry:t toLocal:_spots[0] effect:^{ EGDoctorScene *s = ws; [s dabSpot:0]; }
+				done:^{ EGDoctorScene *s = ws; [s sendHome:t]; [s endDemoGuided]; }];
 			break;
 		}
 		case DrXray: {
@@ -1153,7 +1176,7 @@ static const CGPoint kBottleDock = { 745, 410 };
 			for (int i = 0; i < n; i++) if (es[i].side != _visit.side) ear = (DrPt){ es[i].c.x, es[i].c.y };
 			int sideDecoy = 1 - _visit.side;
 			[self demoCarry:t toLocal:ear effect:^{ EGDoctorScene *s = ws; [s effectScope:t part:DrEar side:sideDecoy at:ear]; }
-				done:^{ EGDoctorScene *s = ws; [s sendHome:t]; [s endDemoGuided:YES ring:YES]; }];
+				done:^{ EGDoctorScene *s = ws; [s sendHome:t]; [s endDemoGuided]; }];
 			break;
 		}
 	}
@@ -1192,7 +1215,7 @@ static const CGPoint kBottleDock = { 745, 410 };
 			[EGSound play:@"doctor_pop" volume:0.5];
 		}],
 		leg(p0, 1.1), leg(p1, 0.9), leg(p2, 0.9),
-		[SKAction waitForDuration:MAX(0.5, _demoNarration - 4.4)],
+		[SKAction waitForDuration:0.5],
 		[SKAction runBlock:^{
 			EGDoctorScene *s = ws;
 			s->_lens.hidden = YES;
@@ -1201,7 +1224,7 @@ static const CGPoint kBottleDock = { 745, 410 };
 		}],
 		[SKAction group:@[ [SKAction moveByX:80 y:-120 duration:0.4], [SKAction fadeOutWithDuration:0.4] ]],
 		[SKAction hide],
-		[SKAction runBlock:^{ [ws endDemoGuided:YES ring:YES]; }] ]] withKey:@"demo"];
+		[SKAction runBlock:^{ [ws endDemoGuided]; }] ]] withKey:@"demo"];
 }
 
 @end
