@@ -387,15 +387,16 @@ static void DrawJuice(void) {
 		UIRectFill(CGRectMake(14, Y(616), 16, 616 - kCounterEdge));
 		UIRectFill(CGRectMake(732, Y(616), 16, 616 - kCounterEdge));
 		for (int r = 0; r < 3; r++) {
-			CGFloat top = kShelfTop[r];
 			[EGRGB(222, 184, 136) setFill];
-			UIRectFill(CGRectMake(30, Y(top + 106), 702, 106));
+			UIRectFill(CGRectMake(30, Y(kShelfTop[r] + 106), 702, 106));
 			[[UIColor colorWithRed:0.4 green:0.22 blue:0.1 alpha:0.10] setFill];
-			UIRectFill(CGRectMake(30, Y(top + 106), 702, 10));
+			UIRectFill(CGRectMake(30, Y(kShelfTop[r] + 106), 702, 10));
+		}
+		for (int r = 0; r < 3; r++) {
 			[wood setFill];
-			UIRectFill(CGRectMake(10, Y(top), 742, 16));
+			UIRectFill(CGRectMake(10, Y(kShelfTop[r]), 742, 16));
 			[EGRGB(196, 140, 88) setFill];
-			UIRectFill(CGRectMake(10, Y(top), 742, 4));
+			UIRectFill(CGRectMake(10, Y(kShelfTop[r]), 742, 4));
 		}
 		[wood setFill];
 		UIRectFill(CGRectMake(10, Y(616), 742, 16));

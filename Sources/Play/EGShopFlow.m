@@ -309,7 +309,6 @@ static SKAction *Glide(CGPoint to) {
 }
 
 - (void)startCustomer {
-	if (_leaving) return;
 	if (_roundPos >= kShopFocuses) [self startRound];
 	int n;
 	const EGShopVariant *t;
@@ -342,6 +341,9 @@ static SKAction *Glide(CGPoint to) {
 	do { _critter = (int)arc4random_uniform(kCritters); } while (_critter == prev);
 	_inTrial = YES;
 	_hinted = _answerShown = NO;
+	_hintAt = 0;
+	_hintFired = NO;
+	_demoing = NO;
 	_wrongs = 0;
 	_scanCount = _paid = _runTotal = 0;
 	_phase = EGPhaseArrive;
@@ -418,7 +420,6 @@ static SKAction *Glide(CGPoint to) {
 }
 
 - (void)greet {
-	if (_leaving) return;
 	const EGCritter *c = ShopCritter(_critter);
 	[self waveAt:_cust times:2];
 	[EGSound say:Clip(c->voice, @"hello")];
@@ -428,7 +429,6 @@ static SKAction *Glide(CGPoint to) {
 
 // The customer asks: the bubble pops up with pictures and the voice says it.
 - (void)giveOrder {
-	if (_leaving) return;
 	const EGCritter *c = ShopCritter(_critter);
 	[self buildBubble];
 	[EGSound play:@"pop" volume:0.6];
@@ -914,11 +914,15 @@ static SKAction *Glide(CGPoint to) {
 		EGGood *g = _counter[i];
 		g.zPosition = 40;
 		[g removeActionForKey:@"move"];
-		SKAction *hop = [SKAction group:@[ [SKAction moveTo:bagTop duration:0.4], [SKAction scaleTo:g.xScale * 0.5 duration:0.4] ]];
-		hop.timingMode = SKActionTimingEaseInEaseOut;
-		SKAction *arc = [SKAction sequence:@[ [SKAction moveByX:0 y:50 duration:0.2], [SKAction moveByX:0 y:-50 duration:0.2] ]];
-		[g runAction:[SKAction sequence:@[ [SKAction waitForDuration:0.2 + i * 0.3],
-			[SKAction runBlock:^{ [g runAction:arc]; }], hop,
+		// Up and over the rim of the bag, shrinking as it goes in.
+		CGPoint from = g.position;
+		CGPoint mid = CGPointMake((from.x + bagTop.x) / 2, MAX(from.y, bagTop.y) + 90);
+		SKAction *up = [SKAction moveTo:mid duration:0.24];
+		up.timingMode = SKActionTimingEaseOut;
+		SKAction *down = [SKAction moveTo:bagTop duration:0.22];
+		down.timingMode = SKActionTimingEaseIn;
+		SKAction *hop = [SKAction group:@[ [SKAction sequence:@[ up, down ]], [SKAction scaleTo:g.xScale * 0.5 duration:0.46] ]];
+		[g runAction:[SKAction sequence:@[ [SKAction waitForDuration:0.2 + i * 0.3], hop,
 			[SKAction runBlock:^{
 				[EGSound play:@"shop_rustle" volume:0.45];
 				[self bounce:self->_bag];
@@ -939,8 +943,7 @@ static SKAction *Glide(CGPoint to) {
 		[EGSound play:@"shop_bell" volume:0.6];
 		CGFloat dx = 1180 - cu.position.x;
 		SKAction *lift = [SKAction moveTo:CGPointMake(cu.position.x - 10, kCounterEdge + 40) duration:0.3];
-		SKAction *out = [SKAction moveByX:dx y:0 duration:c->cross * 0.8];
-		out.timingMode = SKActionTimingEaseIn;
+		SKAction *out = [SKAction moveByX:dx y:0 duration:c->cross];
 		[self->_bag runAction:[SKAction sequence:@[ lift, out ]] withKey:@"leave"];
 		[cu runAction:[SKAction sequence:@[ [SKAction waitForDuration:0.3], [self walk:cu toX:1180] ]] withKey:@"walk"];
 	}];

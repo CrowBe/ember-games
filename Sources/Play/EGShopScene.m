@@ -197,7 +197,7 @@ static const CGFloat kGrabShelf = 60, kGrabGood = 46, kGrabCoin = 48;
 - (BOOL)touchBegan:(UITouch *)touch at:(CGPoint)pt {
 	_idle = 0;
 	_idleNudges = MIN(_idleNudges, 1);
-	if (_demoing || _leaving) return NO;
+	if (_demoing) return NO;
 	NSValue *key = [NSValue valueWithNonretainedObject:touch];
 	SKNode *picked = nil;
 	CGPoint at = CGPointZero;
@@ -369,7 +369,7 @@ static const CGFloat kGrabShelf = 60, kGrabGood = 46, kGrabCoin = 48;
 // many, sometimes a stray drop. Demos and the guided tries come up on their own because autoplay
 // starts with nothing taught.
 - (void)autoPlayStep {
-	if (_busy || _demoing || _drags.count || _leaving) {
+	if (_busy || _demoing || _drags.count) {
 		[super autoPlayStep];
 		return;
 	}

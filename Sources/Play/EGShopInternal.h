@@ -70,7 +70,7 @@ const EGCritter *ShopCritter(int kind);
 	BOOL _inTrial, _guided, _hinted, _answerShown;
 	int _rough[kShopFocuses];   // rung of the last unguided trial that was not solo, or -1
 	int _demos, _taughtNow;
-	BOOL _demoing, _busy, _leaving;
+	BOOL _demoing, _busy;
 	NSMutableDictionary<NSString *, NSNumber *> *_taught;
 
 	// Scene pieces.
