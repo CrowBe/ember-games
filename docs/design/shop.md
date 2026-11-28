@@ -64,15 +64,18 @@ One customer, in order:
 1. The door bell rings and an animal walks in (bear, fox, penguin, rabbit, cat, hedgehog, seal or mouse),
    says "Hello!" and waves. The animals differ: pace, hops or waddle, size of wave, high or low voice.
 2. A bubble pops up with pictures (no words) and the voice says it: "Can I have / three / apples / please!"
-3. She drags goods from the shelves to the counter. Each good names itself when touched ("Apple!") and a
-   copy is carried, so the shelf never runs out. On the counter it lands in the next slot and the
-   helper counts it ("one", "two", "three"). The bubble fills in as she goes: ticks on pictures, dots turning
-   bright. Dragging a good back to the shelves takes it off the order.
-4. The scanner glows. She drags each good over it or taps it (a tap scans the next one). Beep, a tick
-   on the good, and the till display counts up.
-5. The till says the price ("Two coins, please!"). The customer says "Here you go!" and puts coins down.
-   She drags them into the drawer, counting together.
-6. The goods hop into the bag, the customer says "Thank you!" and "Bye-bye!" and walks out with it.
+   Then it is quiet.
+3. She drags goods from the shelves to the counter. Each good names itself when touched ("Apple!", unless a
+   request is being said) and a copy is carried, so the shelf never runs out. On the counter it lands in the
+   next slot and the helper counts it ("One!", "Two!", "Three!"). The bubble fills in as she goes: ticks on
+   pictures, dots turning bright. Dragging a good back to the shelves takes it off the order.
+4. A sparkle, then the scanner glows and pulses and the helper says "Now scan!". She drags each good over it
+   or taps it (a tap scans the next one). Beep, a tick on the good, and the till display counts up (out loud
+   only when the goods have prices).
+5. The till says the price ("Three coins, please!") and the customer answers "Here you go!" and puts coins
+   down. The coins and the drawer glow. She drags the coins into the drawer, counting together.
+6. The goods hop into the bag, the customer says "Thank you!" at the coins and "Bye-bye!" at the door, and
+   walks out with it.
    Each customer lights one lamp on the sign; the third lights the shop up with bunting and confetti.
 
 Everything is also a toy: the scanner beeps for anything held over it, the keys boop and show a number
@@ -125,46 +128,89 @@ broccoli, bread, cupcake, juice 2; watermelon, milk 3). Price tags appear only i
 and find orders everything costs one coin, so a bill never needs more counting than the order itself.
 When the customer puts down exactly the price, the last coin finishes the sale. Once there is a pile
 bigger than the price, she decides when she has counted enough and presses the green button. Too many
-gets "Oops, that's four! I only need three." and the extras come back out one at a time while the voice
-counts; too few gets "Let's count together!".
+gets "Oops, I only need three!" and the extras come back out one at a time, then "Press the green button!";
+too few gets "I need three coins, please!".
 
 ### Wrong tries are teaching
 
-- A wrong good hops back to its shelf while the right ones glow: "That's a pear! I'd like an apple, please."
+- A wrong good hops back to its shelf while the right ones glow: "That's a pear." "I'd like an apple, please!"
   The correction names what is wrong (the item, the colour, the size, or the kind) and what is wanted.
-- A good that is the right kind but too many: "Oops, that's four! I only need three." One goes back
+- A good that is the right kind but too many: "Oops, I only need three!" One goes back
   and the helper counts the ones on the counter together, each bouncing in turn.
 - After a wrong try on a line that was an outline, a swatch or a question mark, the bubble shows the picture.
-- A second wrong try, or about 27 seconds with no touch, shows the hand. Before that, an idle nudge repeats the
-  order, then glows the next thing to do.
+- A second wrong try, or about 27 seconds with no touch, shows the hand. Before that, each idle nudge says the
+  same short request again (the order, "Now scan!", or the price) and glows the next thing to do.
 
 ### Instruction: I do, we do, you do
 
 The first time a rung comes up (and again after a week away, or after she needed the answer or struggled
-twice running) the customer asks, then a voice explains and a hand does the first step for real ("Watch me!"
-then "Your turn!"). Her try has strong hints (a glow, again after 4 seconds of nothing) and can score at most
+twice running) the customer asks, then a voice says one short thing and a hand does the first step for real
+("Watch me get them one by one!" then "Your turn!"). Her try has strong hints (a glow, again after 4 seconds of nothing) and can score at most
 Hinted. At most two new rungs come up per round. Taught rungs are saved in `eg.shop.taught`; autoplay
 starts with nothing taught so every demo runs.
 
 Scanning and taking coins have their own first-time demos (`mech.scan`, `mech.coin`), not scored.
 
-| Demo | What the hand and voice do |
-|---|---|
-| count | "Let's get them one by one." Fetches the first good ("One!"). With dots or numerals the voice says what they are for. |
-| two kinds | "Two things! Let's get one kind, and then the other." |
-| one more | When the extra is asked: "One more! Let's count on." |
-| find | "Listen for the colour / Big or small? / Use both words!" and the hand fetches the first right good. |
-| anycolour, category | "Anything with that colour will do!" and "Some things are fruit, some are vegetables, and some are drinks." |
-| scan, coin | "Take each thing to the scanner. Beep!", "Now the coin goes in the drawer." |
-| pile, total | "Count out just the coins we need!", "Add them up! Count on." |
+The demo line is one sentence that goes with the hand: "Watch me get them one by one!", "Watch me count the
+dots!", "Watch me get one kind first!", "Listen for the colour, then watch me!", "Any one of that colour will
+do!", "Watch me scan it!", "Watch me put the coin in!", "Watch me take just what we need!", "Watch me add them
+up!" and so on (`EGScriptDemoClip` has the full list).
 
-## Voice
+## Voice and pacing
 
-Orders are composed from short clips, never recorded whole: "Can I have" + "three" + "apples" + "please".
-Customers are a high or a low voice (a pitch tweak on every line), and the helper who counts and explains is
-the default voice. The same vocabulary therefore exists three times (about 250 lines). `tools/gen_shop_lines.py`
-writes `tools/voice/play/shop.txt`; `tools/gen_voice.sh play/shop` makes the clips. The scene plays them
-one after another, using lengths read from the WAV files.
+Ember is 3 and can't read, so the voice is the interface. Each beat of a customer says one thing to do and
+then is quiet; the visual cue (the bubble, the scanner glow, the coins and drawer glow) says the same.
+
+| Beat | Said | Then she |
+|---|---|---|
+| order | "Hello!" "Can I have three apples, please!" | fetches goods |
+| scan | "Now scan!" (scanner glows) | takes each good to the scanner |
+| pay | "Three coins, please!" "Here you go!" (coins and drawer glow) | drags the coins into the drawer |
+| goodbye | "Thank you!" at the coins, "Bye-bye!" at the door | watches them go |
+
+Between the beats the shop only counts and names ("One!", "Green apple!"), and there is no praise to talk
+over the last count: a sparkle does that job. A first-time demo adds one sentence for the hand to go with.
+
+### The rules, encoded in the speech queue
+
+All speech goes through one queue (`EGShopSpeech.h`, plain C). The scene never plays a clip itself;
+`tools/test_shop.sh` fails if it does. What is said at each beat is in `EGShopScript.h`, shared by the scene
+and by the transcript printer.
+
+- **Gaps belong to the clip, not the call site.** Clips that make one sentence flow, about 0.15 s apart
+  ("Can I have" / "three" / "apples" / "please!"). A new sentence takes 0.5 s, a change of speaker (customer to
+  helper) 0.7 s, and the numbers of a counted run 0.3 s. These are the silences heard: each clip file ends
+  in about 0.1 s of silence, which the queue takes off its length.
+- **Classes decide who may interrupt.** A prompt (the order, a correction, the price, "Now scan!") is never cut
+  off and nothing is said over it. Feedback (counts, names of what she fetched, thanks) waits its turn behind
+  it. Incidental talk (a good's name when touched, a till key's number) is dropped while anything else is
+  said or waiting, and never held for more than a moment, so it cannot arrive late.
+- **A prompt asked for again does nothing** while it is being said (tapping the customer during the order).
+- **At most 3 sentences before she can act**, one idea in each, 8 words or fewer. A two-kind order is two
+  sentences ("Can I have two bananas." "And three carrots, please!").
+- **An idle nudge says the same short request**, with a glow. Then the hand.
+
+### Reviewing the pacing
+
+`tools/test_shop.sh --script [count|find|money|<rung>] [low|high]` prints a transcript for a sample customer of
+each rung: speaker, class, text, start time, and the silence heard before each line (the pauses inside a
+sentence are printed between its clips, in hundredths of a second). The low customer is the first time the rung
+comes up (its demo runs, a high voice, and the first of each skill gets the scan and coin demos); the high one is
+a later visit (no demo, a low voice). `tools/test_shop.sh` runs the same simulation for 25 random orders of each
+and checks the clips exist and are level, clips never overlap, gaps are as designed, no sentence is over 8 words,
+and no more than 3 are said before she can act.
+
+### The voices
+
+Orders are composed from short clips, never recorded whole. Customers are a high or a low voice (pitch 1.14 or
+0.88) and the helper who counts and explains is the default voice. The same vocabulary therefore exists three
+times (about 250 lines). `tools/gen_shop_lines.py` writes `tools/voice/play/shop.txt`; `tools/gen_voice.sh
+play/shop` makes the clips.
+
+All three voices speak at the same pace (speed 0.76, a little under Kokoro's default 0.88, so the words are
+unhurried). A pitch shift also changes tempo like a tape, so a customer line carries a tempo that puts the speed
+back; before, the high customer ran 14% faster than the helper and the low one 12% slower. Describing words
+before a noun ("green" / "apple!") have no end punctuation so they flow into the noun.
 
 ## Autoplay
 
@@ -177,9 +223,12 @@ too early). Idle nudges and the hand come up on their own.
 
 | File | What is in it |
 |---|---|
-| `EGShopModel.h` | plain C: goods, wants, orders, rungs, rules, voice clip names |
+| `EGShopModel.h` | plain C: goods, wants, orders, rungs, rules |
+| `EGShopSpeech.h` | plain C: the speech queue (gaps, classes, who may interrupt) |
+| `EGShopScript.h` | plain C: what is said at each beat, built from the model |
 | `EGShopScene.m` | scene, touches, autoplay |
-| `EGShopFlow.m` | customer loop, speech, demos, hints, scoring |
+| `EGShopFlow.m` | customer loop, speech tags, demos, hints, scoring |
 | `EGShopCounter.m` | goods on the counter, order bubble, till, coins |
 | `EGShopArt.m` | every texture, drawn once |
 | `tools/test_shop.sh`, `tools/test/shop_orders.c` | off-device order test |
+| `tools/test/shop_script.c` | off-device pacing check and the `--script` transcript |
