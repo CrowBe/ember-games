@@ -12,6 +12,12 @@ typedef void (^EGDrawBlock)(CGContextRef ctx, CGSize size);
 // Opaque full-screen texture (faster to blend; use for backgrounds).
 + (SKTexture *)backgroundNamed:(NSString *)key size:(CGSize)size draw:(EGDrawBlock)draw;
 + (void)purge;
+// Draw an uncached image (for callers with their own cache).
++ (UIImage *)imageOfSize:(CGSize)size opaque:(BOOL)opaque draw:(EGDrawBlock)draw;
+// Pixels per point for drawn art; 0 (the default) uses the screen's scale. Raise it where the
+// 1024x768 scene is shown larger than 1:1 (e.g. a 13" iPad) so art stays sharp. Set before
+// the first scene is built.
++ (void)setRenderScale:(CGFloat)scale;
 
 // Shared shapes.
 + (SKTexture *)sparkle;                    // white four-point star, tint with colorBlendFactor

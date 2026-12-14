@@ -1,0 +1,788 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		03E5253FA81EE6EC5671E926 /* GameViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = 977761EA79C8C0F5FBC4B3E9 /* GameViewController.m */; };
+		03F93772DACEF628F1F17028 /* Sounds in Resources */ = {isa = PBXBuildFile; fileRef = 911AA43749A3B0026240F5A6 /* Sounds */; };
+		05CC949B9A3CA337D77741BB /* EGShopArt.m in Sources */ = {isa = PBXBuildFile; fileRef = FF279E42DC42E8C3C6B8E823 /* EGShopArt.m */; };
+		06832968592DB153A7EC5505 /* EGSkill.m in Sources */ = {isa = PBXBuildFile; fileRef = 3AC537FF2C84B3A36DBAD5BC /* EGSkill.m */; };
+		06A9C14B76C4B5DC189415F1 /* AVFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0678D8E863D79158AFA5FF4A /* AVFoundation.framework */; };
+		07448C0F7E44535AAF703D0A /* EGScene.m in Sources */ = {isa = PBXBuildFile; fileRef = F8684ABA8D4C2B511088ADBC /* EGScene.m */; };
+		0ED7923CE1677E037D76F1F6 /* EGSceneDelegate.m in Sources */ = {isa = PBXBuildFile; fileRef = DB259AD49D2051D3838C7B84 /* EGSceneDelegate.m */; };
+		119E769EF8C854D276EE769E /* GameViewController.m in Sources */ = {isa = PBXBuildFile; fileRef = 977761EA79C8C0F5FBC4B3E9 /* GameViewController.m */; };
+		1BE627B39B6F4583E9DAEFAE /* EGMenuScene.m in Sources */ = {isa = PBXBuildFile; fileRef = 17A015CAEE765AD6DEC0BF11 /* EGMenuScene.m */; };
+		1E543F94FED6B24D5D33729A /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 5E7554AB7F5C55461D9ABF4F /* Assets.xcassets */; };
+		28048C92464DBF2C20BAC0E3 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 5B47FA77FDC252EF514A107B /* PrivacyInfo.xcprivacy */; };
+		2806957BB605566309A0F0AB /* EGDoctorArt.m in Sources */ = {isa = PBXBuildFile; fileRef = A2AE9593653069A2E0966C51 /* EGDoctorArt.m */; };
+		2CF18909E16CB328CE6BA734 /* main.m in Sources */ = {isa = PBXBuildFile; fileRef = 712C0F9288ADD21EFE6467D7 /* main.m */; };
+		39E104FB7A85366E2C770AE3 /* SpriteKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F7BDD24E2C44F4B3596C9A57 /* SpriteKit.framework */; };
+		4162BCDFA6981C88F8E299B1 /* EGLetterArt.m in Sources */ = {isa = PBXBuildFile; fileRef = 3C13A0296EE9D7911985555F /* EGLetterArt.m */; };
+		442228791562D2BF4AFDD6EA /* EGSkill.m in Sources */ = {isa = PBXBuildFile; fileRef = 3AC537FF2C84B3A36DBAD5BC /* EGSkill.m */; };
+		4447F13DF5892891942F6EAC /* EGHarborArt.m in Sources */ = {isa = PBXBuildFile; fileRef = 273562AA69FF1CA5D3198BCB /* EGHarborArt.m */; };
+		47AE281AB8F9A9BC7A651B89 /* EGShopCounter.m in Sources */ = {isa = PBXBuildFile; fileRef = 211F0CD4CBD0BCB1C2909123 /* EGShopCounter.m */; };
+		56BE09B9847DF3D9496DEC7D /* EGHarborSeagull.m in Sources */ = {isa = PBXBuildFile; fileRef = F5355999F4C8C3647C40E65A /* EGHarborSeagull.m */; };
+		5B38A219AF08EBF3AEA405A6 /* EGHarborScene.m in Sources */ = {isa = PBXBuildFile; fileRef = F14E5E658967C87B1CBBD151 /* EGHarborScene.m */; };
+		63A08520AB09C7874195AA28 /* CoreGraphics.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 3057B6BE02709A9C552CEDA3 /* CoreGraphics.framework */; };
+		6A5DF9388F659AE2F8BC896D /* EGHarborParade.m in Sources */ = {isa = PBXBuildFile; fileRef = 5D4C88259857121F72A60A2A /* EGHarborParade.m */; };
+		6BDDDA7EC2FFBE8F4E975264 /* EGAnimalScene.m in Sources */ = {isa = PBXBuildFile; fileRef = 34208DDE0733F3AB505B572D /* EGAnimalScene.m */; };
+		6E75A8579026D842E6077207 /* EGArt.m in Sources */ = {isa = PBXBuildFile; fileRef = 411BAAB49DE320283EABB9C5 /* EGArt.m */; };
+		70BF3DB81E38D66702617698 /* main.m in Sources */ = {isa = PBXBuildFile; fileRef = 712C0F9288ADD21EFE6467D7 /* main.m */; };
+		75CA08322559EFB9405ABA86 /* AppDelegate.m in Sources */ = {isa = PBXBuildFile; fileRef = C797EDE4620634828AAD48A5 /* AppDelegate.m */; };
+		7A55008F0DF75600381754BD /* EGShopFlow.m in Sources */ = {isa = PBXBuildFile; fileRef = E4DF725B9F389422C743BD1A /* EGShopFlow.m */; };
+		7BC0A7B8D48818581F0BB5DE /* CoreGraphics.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 3057B6BE02709A9C552CEDA3 /* CoreGraphics.framework */; };
+		7ED3984E2367607D0787EE0A /* EGArt.m in Sources */ = {isa = PBXBuildFile; fileRef = 411BAAB49DE320283EABB9C5 /* EGArt.m */; };
+		80503853B7422DAD64796107 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = D1A3FDBE0522F76206990A7A /* Assets.xcassets */; };
+		831D68B1BFA2A9A2D853098C /* AppDelegate.m in Sources */ = {isa = PBXBuildFile; fileRef = C797EDE4620634828AAD48A5 /* AppDelegate.m */; };
+		8BA19B6FF3E6788C040753DA /* EGDoctorScene.m in Sources */ = {isa = PBXBuildFile; fileRef = E01C8EA9A71D92C4277C6307 /* EGDoctorScene.m */; };
+		8BA19D81ED08B6485616A662 /* EGHarborSizes.m in Sources */ = {isa = PBXBuildFile; fileRef = 973E58C8A3A66355D179E4CF /* EGHarborSizes.m */; };
+		8F1FAD959440FDDDEAA99E66 /* UIKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 82E34039BE0F007B8BE6A0B9 /* UIKit.framework */; };
+		9677ACC2E03F798335FE7D0F /* EGSnowScene.m in Sources */ = {isa = PBXBuildFile; fileRef = 81014B05F1797BC12C969B4E /* EGSnowScene.m */; };
+		978B211A2EF3A31EA78BC78C /* EGHarborDocks.m in Sources */ = {isa = PBXBuildFile; fileRef = 442EEC3F9AF73E4205BF60E9 /* EGHarborDocks.m */; };
+		994EA79B4B982C5498C9C6B2 /* EGSceneDelegate.m in Sources */ = {isa = PBXBuildFile; fileRef = DB259AD49D2051D3838C7B84 /* EGSceneDelegate.m */; };
+		9AE4B148643CB4BF573C06AD /* UIKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 82E34039BE0F007B8BE6A0B9 /* UIKit.framework */; };
+		9B0CF8949640EBB52A7D0851 /* QuartzCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 9A3A59561920DDA5286015D2 /* QuartzCore.framework */; };
+		A60B31DBB239B1C9A6E5FAC7 /* EGFishScene.m in Sources */ = {isa = PBXBuildFile; fileRef = 3C8709B6506525D4DC28496C /* EGFishScene.m */; };
+		A7ECB7F8D0C681DF89F534B3 /* EGDoctorVisit.m in Sources */ = {isa = PBXBuildFile; fileRef = DA95794F9472F65807587996 /* EGDoctorVisit.m */; };
+		AA3CBD4A1003B9DE0BD58B94 /* AVFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0678D8E863D79158AFA5FF4A /* AVFoundation.framework */; };
+		ADE821697F8BBB5F4B359438 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = EC8FF78907BD22655FE6D646 /* Foundation.framework */; };
+		B3F913AA46A28EB22ECB4EF8 /* EGScene.m in Sources */ = {isa = PBXBuildFile; fileRef = F8684ABA8D4C2B511088ADBC /* EGScene.m */; };
+		C12378F96DDF81F5009897D7 /* EGShopScene.m in Sources */ = {isa = PBXBuildFile; fileRef = 77F5B845E5597E30C08626F3 /* EGShopScene.m */; };
+		C493F6B43B0642E745A8874F /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 5B47FA77FDC252EF514A107B /* PrivacyInfo.xcprivacy */; };
+		C84F6D48DB0ED52A3116B37A /* EGSound.m in Sources */ = {isa = PBXBuildFile; fileRef = EF77DA62E91AFF921D95A27A /* EGSound.m */; };
+		D712CE1A1D226619D9312325 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = EC8FF78907BD22655FE6D646 /* Foundation.framework */; };
+		DC49E6860250FA06A38B133E /* EGMenuScene.m in Sources */ = {isa = PBXBuildFile; fileRef = 2F9A3D28254A119086657078 /* EGMenuScene.m */; };
+		E5101F78B10CEFA3576E75D0 /* QuartzCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 9A3A59561920DDA5286015D2 /* QuartzCore.framework */; };
+		FA619C5102BE0978F6404FBB /* EGSound.m in Sources */ = {isa = PBXBuildFile; fileRef = EF77DA62E91AFF921D95A27A /* EGSound.m */; };
+		FC0AC04F9EB0024427EC5CC6 /* SpriteKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F7BDD24E2C44F4B3596C9A57 /* SpriteKit.framework */; };
+		FC45868964DA8C50A6178619 /* Sounds in Resources */ = {isa = PBXBuildFile; fileRef = 790FCD900517E49025A3FFA7 /* Sounds */; };
+		FE29DEE18CFDB5E2363E345F /* EGDoctorTools.m in Sources */ = {isa = PBXBuildFile; fileRef = 571334255559E87078F61CA1 /* EGDoctorTools.m */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		001D420E20780C9E47773D36 /* AppDelegate.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = AppDelegate.h; sourceTree = "<group>"; };
+		031DED09C96307C3D0DC4C8E /* EGDoctorScript.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = EGDoctorScript.h; sourceTree = "<group>"; };
+		0678D8E863D79158AFA5FF4A /* AVFoundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = AVFoundation.framework; path = System/Library/Frameworks/AVFoundation.framework; sourceTree = SDKROOT; };
+		11A0EBE41C67D2DA4EE13422 /* EGArt.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = EGArt.h; sourceTree = "<group>"; };
+		17A015CAEE765AD6DEC0BF11 /* EGMenuScene.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = EGMenuScene.m; sourceTree = "<group>"; };
+		211F0CD4CBD0BCB1C2909123 /* EGShopCounter.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = EGShopCounter.m; sourceTree = "<group>"; };
+		23BD82EC5231FCBA3D933BA0 /* EmberPlay.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = EmberPlay.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		2605313630EDCA50BC896010 /* EGScene.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = EGScene.h; sourceTree = "<group>"; };
+		273562AA69FF1CA5D3198BCB /* EGHarborArt.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = EGHarborArt.m; sourceTree = "<group>"; };
+		2F9A3D28254A119086657078 /* EGMenuScene.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = EGMenuScene.m; sourceTree = "<group>"; };
+		3057B6BE02709A9C552CEDA3 /* CoreGraphics.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CoreGraphics.framework; path = System/Library/Frameworks/CoreGraphics.framework; sourceTree = SDKROOT; };
+		34208DDE0733F3AB505B572D /* EGAnimalScene.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = EGAnimalScene.m; sourceTree = "<group>"; };
+		37229EA062A81610338A7B98 /* EGShopInternal.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = EGShopInternal.h; sourceTree = "<group>"; };
+		3AC537FF2C84B3A36DBAD5BC /* EGSkill.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = EGSkill.m; sourceTree = "<group>"; };
+		3C13A0296EE9D7911985555F /* EGLetterArt.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = EGLetterArt.m; sourceTree = "<group>"; };
+		3C8709B6506525D4DC28496C /* EGFishScene.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = EGFishScene.m; sourceTree = "<group>"; };
+		40BE7356C7A071777A3EC866 /* Config.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config.xcconfig; sourceTree = "<group>"; };
+		411BAAB49DE320283EABB9C5 /* EGArt.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = EGArt.m; sourceTree = "<group>"; };
+		4173E9672B0D5FBDE8512E5B /* EGFishScene.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = EGFishScene.h; sourceTree = "<group>"; };
+		43C6AC67EACCC4FD4BC06422 /* EGDoctorDrawProps.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = EGDoctorDrawProps.h; sourceTree = "<group>"; };
+		442EEC3F9AF73E4205BF60E9 /* EGHarborDocks.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = EGHarborDocks.m; sourceTree = "<group>"; };
+		47A52B03060C4CD7CF03B247 /* EGDoctorModel.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = EGDoctorModel.h; sourceTree = "<group>"; };
+		48E26E1FD16F7AA64A73AEA8 /* EGDoctorScene.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = EGDoctorScene.h; sourceTree = "<group>"; };
+		4B6B8AFD4233965F140620C2 /* EGDoctorCanvas.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = EGDoctorCanvas.h; sourceTree = "<group>"; };
+		571334255559E87078F61CA1 /* EGDoctorTools.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = EGDoctorTools.m; sourceTree = "<group>"; };
+		5B47FA77FDC252EF514A107B /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		5CD74DC76DD073B973F710FE /* EGHarborScene.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = EGHarborScene.h; sourceTree = "<group>"; };
+		5D4C88259857121F72A60A2A /* EGHarborParade.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = EGHarborParade.m; sourceTree = "<group>"; };
+		5E7554AB7F5C55461D9ABF4F /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		705C9EB05120E66818CEF789 /* EGAnimalScene.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = EGAnimalScene.h; sourceTree = "<group>"; };
+		712C0F9288ADD21EFE6467D7 /* main.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = main.m; sourceTree = "<group>"; };
+		740B140CACA02A28F1433541 /* EGHarborInternal.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = EGHarborInternal.h; sourceTree = "<group>"; };
+		77F5B845E5597E30C08626F3 /* EGShopScene.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = EGShopScene.m; sourceTree = "<group>"; };
+		790FCD900517E49025A3FFA7 /* Sounds */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Sounds; path = ../play/Resources/Sounds; sourceTree = SOURCE_ROOT; };
+		808F0A9CE1CD1669C7A7DE0C /* EGDoctorDrawAnimals.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = EGDoctorDrawAnimals.h; sourceTree = "<group>"; };
+		81014B05F1797BC12C969B4E /* EGSnowScene.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = EGSnowScene.m; sourceTree = "<group>"; };
+		82E34039BE0F007B8BE6A0B9 /* UIKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = UIKit.framework; path = System/Library/Frameworks/UIKit.framework; sourceTree = SDKROOT; };
+		8EDC225C94106853E4D95D1A /* EGLetterArt.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = EGLetterArt.h; sourceTree = "<group>"; };
+		911AA43749A3B0026240F5A6 /* Sounds */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Sounds; path = ../Resources/Sounds; sourceTree = SOURCE_ROOT; };
+		973E58C8A3A66355D179E4CF /* EGHarborSizes.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = EGHarborSizes.m; sourceTree = "<group>"; };
+		977761EA79C8C0F5FBC4B3E9 /* GameViewController.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = GameViewController.m; sourceTree = "<group>"; };
+		9A3A59561920DDA5286015D2 /* QuartzCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = QuartzCore.framework; path = System/Library/Frameworks/QuartzCore.framework; sourceTree = SDKROOT; };
+		9CEFAC7C851FBA74C4363C9D /* EGSceneDelegate.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = EGSceneDelegate.h; sourceTree = "<group>"; };
+		9F09B9090CF004BEDABAAD9B /* EGSkill.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = EGSkill.h; sourceTree = "<group>"; };
+		A0D11904285C84DCA900B8F7 /* EmberGames.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = EmberGames.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A2AE9593653069A2E0966C51 /* EGDoctorArt.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = EGDoctorArt.m; sourceTree = "<group>"; };
+		A7D1C12405A8B1D48630FB0F /* EGMenuScene.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = EGMenuScene.h; sourceTree = "<group>"; };
+		AA2685657CF918C51E36B533 /* GameViewController.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = GameViewController.h; sourceTree = "<group>"; };
+		B833EEB634E58D41EABFD0E2 /* EGDoctorInternal.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = EGDoctorInternal.h; sourceTree = "<group>"; };
+		BB349D7EBE202CED65F4A926 /* EGSound.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = EGSound.h; sourceTree = "<group>"; };
+		C797EDE4620634828AAD48A5 /* AppDelegate.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = AppDelegate.m; sourceTree = "<group>"; };
+		C837CFD9757819700A4FDB57 /* EGShopScene.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = EGShopScene.h; sourceTree = "<group>"; };
+		C9F8DD09127AE526A8200FE7 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		D1A3FDBE0522F76206990A7A /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		D5CD8AD0E75A31CBD0735A30 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		DA95794F9472F65807587996 /* EGDoctorVisit.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = EGDoctorVisit.m; sourceTree = "<group>"; };
+		DB259AD49D2051D3838C7B84 /* EGSceneDelegate.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = EGSceneDelegate.m; sourceTree = "<group>"; };
+		DEEB7CC7DB013083B045B8DA /* EGShopSpeech.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = EGShopSpeech.h; sourceTree = "<group>"; };
+		E01C8EA9A71D92C4277C6307 /* EGDoctorScene.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = EGDoctorScene.m; sourceTree = "<group>"; };
+		E1C4C27751CF605BDEF3A033 /* EGShopScript.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = EGShopScript.h; sourceTree = "<group>"; };
+		E4DF725B9F389422C743BD1A /* EGShopFlow.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = EGShopFlow.m; sourceTree = "<group>"; };
+		EC8FF78907BD22655FE6D646 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = System/Library/Frameworks/Foundation.framework; sourceTree = SDKROOT; };
+		EF77DA62E91AFF921D95A27A /* EGSound.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = EGSound.m; sourceTree = "<group>"; };
+		F14E5E658967C87B1CBBD151 /* EGHarborScene.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = EGHarborScene.m; sourceTree = "<group>"; };
+		F5355999F4C8C3647C40E65A /* EGHarborSeagull.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = EGHarborSeagull.m; sourceTree = "<group>"; };
+		F66A93724B619D9443B93A6C /* EGSnowTrace.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = EGSnowTrace.h; sourceTree = "<group>"; };
+		F7BDD24E2C44F4B3596C9A57 /* SpriteKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SpriteKit.framework; path = System/Library/Frameworks/SpriteKit.framework; sourceTree = SDKROOT; };
+		F83F57AADBC053A094F491F9 /* EGSnowScene.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = EGSnowScene.h; sourceTree = "<group>"; };
+		F8684ABA8D4C2B511088ADBC /* EGScene.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = EGScene.m; sourceTree = "<group>"; };
+		FC015B84BE7359961DBF9493 /* EGShopModel.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = EGShopModel.h; sourceTree = "<group>"; };
+		FF279E42DC42E8C3C6B8E823 /* EGShopArt.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = EGShopArt.m; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		4695C49E8413E0E48139B71A /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D712CE1A1D226619D9312325 /* Foundation.framework in Frameworks */,
+				9AE4B148643CB4BF573C06AD /* UIKit.framework in Frameworks */,
+				63A08520AB09C7874195AA28 /* CoreGraphics.framework in Frameworks */,
+				9B0CF8949640EBB52A7D0851 /* QuartzCore.framework in Frameworks */,
+				FC0AC04F9EB0024427EC5CC6 /* SpriteKit.framework in Frameworks */,
+				06A9C14B76C4B5DC189415F1 /* AVFoundation.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		8BDD94078E849C98E1557538 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				ADE821697F8BBB5F4B359438 /* Foundation.framework in Frameworks */,
+				8F1FAD959440FDDDEAA99E66 /* UIKit.framework in Frameworks */,
+				7BC0A7B8D48818581F0BB5DE /* CoreGraphics.framework in Frameworks */,
+				E5101F78B10CEFA3576E75D0 /* QuartzCore.framework in Frameworks */,
+				39E104FB7A85366E2C770AE3 /* SpriteKit.framework in Frameworks */,
+				AA3CBD4A1003B9DE0BD58B94 /* AVFoundation.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		1020D8B2BD8864B7C4909DD9 = {
+			isa = PBXGroup;
+			children = (
+				74BE0AA419A25D3A2FA0694F /* AppStore */,
+				E785B8FFDA3BD9EB1232DAE4 /* EmberGames */,
+				E7CAD577A67795B48F18B1D7 /* EmberPlay */,
+				47452CB19C50BA7BE4624C9E /* Engine */,
+				EA301AC4F6E2029E5D5C6AC4 /* Games */,
+				AC6365800BB195E0DD6CA504 /* Play */,
+				C7389DADA0AC0E34795201CA /* repo */,
+				FB6C1407B6C2712D9536E4EE /* Shared */,
+				E5818474CC4E9972A36B7828 /* Frameworks */,
+				AC7B045F1B61FA84C77EDBF0 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		17BAA2029E2B687183EBBCE8 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				790FCD900517E49025A3FFA7 /* Sounds */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		19DF9BC976AA601B0FD6BC42 /* play */ = {
+			isa = PBXGroup;
+			children = (
+				17BAA2029E2B687183EBBCE8 /* Resources */,
+			);
+			path = play;
+			sourceTree = "<group>";
+		};
+		2B369C59355786E3101AD969 /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				9CEFAC7C851FBA74C4363C9D /* EGSceneDelegate.h */,
+				DB259AD49D2051D3838C7B84 /* EGSceneDelegate.m */,
+			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+		47452CB19C50BA7BE4624C9E /* Engine */ = {
+			isa = PBXGroup;
+			children = (
+				AD3FF160C5D8D02D1E88AE3A /* Core */,
+			);
+			name = Engine;
+			sourceTree = "<group>";
+		};
+		6C066B0FAC84A705ED4648AE /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				911AA43749A3B0026240F5A6 /* Sounds */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		74BE0AA419A25D3A2FA0694F /* AppStore */ = {
+			isa = PBXGroup;
+			children = (
+				2B369C59355786E3101AD969 /* Sources */,
+			);
+			name = AppStore;
+			sourceTree = "<group>";
+		};
+		8223DF2EECA7D95FF1F1238E /* Play */ = {
+			isa = PBXGroup;
+			children = (
+				A2AE9593653069A2E0966C51 /* EGDoctorArt.m */,
+				4B6B8AFD4233965F140620C2 /* EGDoctorCanvas.h */,
+				808F0A9CE1CD1669C7A7DE0C /* EGDoctorDrawAnimals.h */,
+				43C6AC67EACCC4FD4BC06422 /* EGDoctorDrawProps.h */,
+				B833EEB634E58D41EABFD0E2 /* EGDoctorInternal.h */,
+				47A52B03060C4CD7CF03B247 /* EGDoctorModel.h */,
+				48E26E1FD16F7AA64A73AEA8 /* EGDoctorScene.h */,
+				E01C8EA9A71D92C4277C6307 /* EGDoctorScene.m */,
+				031DED09C96307C3D0DC4C8E /* EGDoctorScript.h */,
+				571334255559E87078F61CA1 /* EGDoctorTools.m */,
+				DA95794F9472F65807587996 /* EGDoctorVisit.m */,
+				2F9A3D28254A119086657078 /* EGMenuScene.m */,
+				FF279E42DC42E8C3C6B8E823 /* EGShopArt.m */,
+				211F0CD4CBD0BCB1C2909123 /* EGShopCounter.m */,
+				E4DF725B9F389422C743BD1A /* EGShopFlow.m */,
+				37229EA062A81610338A7B98 /* EGShopInternal.h */,
+				FC015B84BE7359961DBF9493 /* EGShopModel.h */,
+				C837CFD9757819700A4FDB57 /* EGShopScene.h */,
+				77F5B845E5597E30C08626F3 /* EGShopScene.m */,
+				E1C4C27751CF605BDEF3A033 /* EGShopScript.h */,
+				DEEB7CC7DB013083B045B8DA /* EGShopSpeech.h */,
+			);
+			name = Play;
+			path = ../Sources/Play;
+			sourceTree = "<group>";
+		};
+		92FC306B0BAE4D5D54F7523C /* Games */ = {
+			isa = PBXGroup;
+			children = (
+				705C9EB05120E66818CEF789 /* EGAnimalScene.h */,
+				34208DDE0733F3AB505B572D /* EGAnimalScene.m */,
+				4173E9672B0D5FBDE8512E5B /* EGFishScene.h */,
+				3C8709B6506525D4DC28496C /* EGFishScene.m */,
+				273562AA69FF1CA5D3198BCB /* EGHarborArt.m */,
+				442EEC3F9AF73E4205BF60E9 /* EGHarborDocks.m */,
+				740B140CACA02A28F1433541 /* EGHarborInternal.h */,
+				5D4C88259857121F72A60A2A /* EGHarborParade.m */,
+				5CD74DC76DD073B973F710FE /* EGHarborScene.h */,
+				F14E5E658967C87B1CBBD151 /* EGHarborScene.m */,
+				F5355999F4C8C3647C40E65A /* EGHarborSeagull.m */,
+				973E58C8A3A66355D179E4CF /* EGHarborSizes.m */,
+				8EDC225C94106853E4D95D1A /* EGLetterArt.h */,
+				3C13A0296EE9D7911985555F /* EGLetterArt.m */,
+				17A015CAEE765AD6DEC0BF11 /* EGMenuScene.m */,
+				F83F57AADBC053A094F491F9 /* EGSnowScene.h */,
+				81014B05F1797BC12C969B4E /* EGSnowScene.m */,
+				F66A93724B619D9443B93A6C /* EGSnowTrace.h */,
+			);
+			name = Games;
+			path = ../Sources/Games;
+			sourceTree = "<group>";
+		};
+		AC6365800BB195E0DD6CA504 /* Play */ = {
+			isa = PBXGroup;
+			children = (
+				8223DF2EECA7D95FF1F1238E /* Play */,
+			);
+			name = Play;
+			sourceTree = "<group>";
+		};
+		AC7B045F1B61FA84C77EDBF0 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				A0D11904285C84DCA900B8F7 /* EmberGames.app */,
+				23BD82EC5231FCBA3D933BA0 /* EmberPlay.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		AD3FF160C5D8D02D1E88AE3A /* Core */ = {
+			isa = PBXGroup;
+			children = (
+				001D420E20780C9E47773D36 /* AppDelegate.h */,
+				C797EDE4620634828AAD48A5 /* AppDelegate.m */,
+				11A0EBE41C67D2DA4EE13422 /* EGArt.h */,
+				411BAAB49DE320283EABB9C5 /* EGArt.m */,
+				A7D1C12405A8B1D48630FB0F /* EGMenuScene.h */,
+				2605313630EDCA50BC896010 /* EGScene.h */,
+				F8684ABA8D4C2B511088ADBC /* EGScene.m */,
+				9F09B9090CF004BEDABAAD9B /* EGSkill.h */,
+				3AC537FF2C84B3A36DBAD5BC /* EGSkill.m */,
+				BB349D7EBE202CED65F4A926 /* EGSound.h */,
+				EF77DA62E91AFF921D95A27A /* EGSound.m */,
+				AA2685657CF918C51E36B533 /* GameViewController.h */,
+				977761EA79C8C0F5FBC4B3E9 /* GameViewController.m */,
+				712C0F9288ADD21EFE6467D7 /* main.m */,
+			);
+			name = Core;
+			path = ../Sources/Core;
+			sourceTree = "<group>";
+		};
+		C7389DADA0AC0E34795201CA /* repo */ = {
+			isa = PBXGroup;
+			children = (
+				19DF9BC976AA601B0FD6BC42 /* play */,
+				6C066B0FAC84A705ED4648AE /* Resources */,
+			);
+			name = repo;
+			path = ..;
+			sourceTree = "<group>";
+		};
+		E5818474CC4E9972A36B7828 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				0678D8E863D79158AFA5FF4A /* AVFoundation.framework */,
+				3057B6BE02709A9C552CEDA3 /* CoreGraphics.framework */,
+				EC8FF78907BD22655FE6D646 /* Foundation.framework */,
+				9A3A59561920DDA5286015D2 /* QuartzCore.framework */,
+				F7BDD24E2C44F4B3596C9A57 /* SpriteKit.framework */,
+				82E34039BE0F007B8BE6A0B9 /* UIKit.framework */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		E785B8FFDA3BD9EB1232DAE4 /* EmberGames */ = {
+			isa = PBXGroup;
+			children = (
+				D1A3FDBE0522F76206990A7A /* Assets.xcassets */,
+				C9F8DD09127AE526A8200FE7 /* Info.plist */,
+			);
+			path = EmberGames;
+			sourceTree = "<group>";
+		};
+		E7CAD577A67795B48F18B1D7 /* EmberPlay */ = {
+			isa = PBXGroup;
+			children = (
+				5E7554AB7F5C55461D9ABF4F /* Assets.xcassets */,
+				D5CD8AD0E75A31CBD0735A30 /* Info.plist */,
+			);
+			path = EmberPlay;
+			sourceTree = "<group>";
+		};
+		EA301AC4F6E2029E5D5C6AC4 /* Games */ = {
+			isa = PBXGroup;
+			children = (
+				92FC306B0BAE4D5D54F7523C /* Games */,
+			);
+			name = Games;
+			sourceTree = "<group>";
+		};
+		FB6C1407B6C2712D9536E4EE /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				40BE7356C7A071777A3EC866 /* Config.xcconfig */,
+				5B47FA77FDC252EF514A107B /* PrivacyInfo.xcprivacy */,
+			);
+			path = Shared;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		0899B0748C1F8ABC1BC37EF2 /* EmberGames */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 468780218F2D1C57FB74A096 /* Build configuration list for PBXNativeTarget "EmberGames" */;
+			buildPhases = (
+				CD9BCA50C496B804B9BA9531 /* Sources */,
+				C60B5E6E05263501E14D477D /* Resources */,
+				8BDD94078E849C98E1557538 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = EmberGames;
+			packageProductDependencies = (
+			);
+			productName = EmberGames;
+			productReference = A0D11904285C84DCA900B8F7 /* EmberGames.app */;
+			productType = "com.apple.product-type.application";
+		};
+		646E26AD3EA71D65A8962E7B /* EmberPlay */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 300DE7C7ECBD08638DB7BDC8 /* Build configuration list for PBXNativeTarget "EmberPlay" */;
+			buildPhases = (
+				DD817549706110C6C49E2690 /* Sources */,
+				2D14903D187EB0F3AD15196E /* Resources */,
+				4695C49E8413E0E48139B71A /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = EmberPlay;
+			packageProductDependencies = (
+			);
+			productName = EmberPlay;
+			productReference = 23BD82EC5231FCBA3D933BA0 /* EmberPlay.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		6FA764A6C7096286B2987441 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					0899B0748C1F8ABC1BC37EF2 = {
+						DevelopmentTeam = "$(EG_TEAM_ID)";
+						ProvisioningStyle = Automatic;
+					};
+					646E26AD3EA71D65A8962E7B = {
+						DevelopmentTeam = "$(EG_TEAM_ID)";
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = 29FAA88EB2F19F2DDE6D03FD /* Build configuration list for PBXProject "EmberGames" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 1020D8B2BD8864B7C4909DD9;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = AC7B045F1B61FA84C77EDBF0 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				0899B0748C1F8ABC1BC37EF2 /* EmberGames */,
+				646E26AD3EA71D65A8962E7B /* EmberPlay */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		2D14903D187EB0F3AD15196E /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				1E543F94FED6B24D5D33729A /* Assets.xcassets in Resources */,
+				C493F6B43B0642E745A8874F /* PrivacyInfo.xcprivacy in Resources */,
+				FC45868964DA8C50A6178619 /* Sounds in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C60B5E6E05263501E14D477D /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				80503853B7422DAD64796107 /* Assets.xcassets in Resources */,
+				28048C92464DBF2C20BAC0E3 /* PrivacyInfo.xcprivacy in Resources */,
+				03F93772DACEF628F1F17028 /* Sounds in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		CD9BCA50C496B804B9BA9531 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				75CA08322559EFB9405ABA86 /* AppDelegate.m in Sources */,
+				6BDDDA7EC2FFBE8F4E975264 /* EGAnimalScene.m in Sources */,
+				6E75A8579026D842E6077207 /* EGArt.m in Sources */,
+				A60B31DBB239B1C9A6E5FAC7 /* EGFishScene.m in Sources */,
+				4447F13DF5892891942F6EAC /* EGHarborArt.m in Sources */,
+				978B211A2EF3A31EA78BC78C /* EGHarborDocks.m in Sources */,
+				6A5DF9388F659AE2F8BC896D /* EGHarborParade.m in Sources */,
+				5B38A219AF08EBF3AEA405A6 /* EGHarborScene.m in Sources */,
+				56BE09B9847DF3D9496DEC7D /* EGHarborSeagull.m in Sources */,
+				8BA19D81ED08B6485616A662 /* EGHarborSizes.m in Sources */,
+				4162BCDFA6981C88F8E299B1 /* EGLetterArt.m in Sources */,
+				1BE627B39B6F4583E9DAEFAE /* EGMenuScene.m in Sources */,
+				07448C0F7E44535AAF703D0A /* EGScene.m in Sources */,
+				994EA79B4B982C5498C9C6B2 /* EGSceneDelegate.m in Sources */,
+				06832968592DB153A7EC5505 /* EGSkill.m in Sources */,
+				9677ACC2E03F798335FE7D0F /* EGSnowScene.m in Sources */,
+				FA619C5102BE0978F6404FBB /* EGSound.m in Sources */,
+				119E769EF8C854D276EE769E /* GameViewController.m in Sources */,
+				70BF3DB81E38D66702617698 /* main.m in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		DD817549706110C6C49E2690 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				831D68B1BFA2A9A2D853098C /* AppDelegate.m in Sources */,
+				7ED3984E2367607D0787EE0A /* EGArt.m in Sources */,
+				2806957BB605566309A0F0AB /* EGDoctorArt.m in Sources */,
+				8BA19B6FF3E6788C040753DA /* EGDoctorScene.m in Sources */,
+				FE29DEE18CFDB5E2363E345F /* EGDoctorTools.m in Sources */,
+				A7ECB7F8D0C681DF89F534B3 /* EGDoctorVisit.m in Sources */,
+				DC49E6860250FA06A38B133E /* EGMenuScene.m in Sources */,
+				B3F913AA46A28EB22ECB4EF8 /* EGScene.m in Sources */,
+				0ED7923CE1677E037D76F1F6 /* EGSceneDelegate.m in Sources */,
+				05CC949B9A3CA337D77741BB /* EGShopArt.m in Sources */,
+				47AE281AB8F9A9BC7A651B89 /* EGShopCounter.m in Sources */,
+				7A55008F0DF75600381754BD /* EGShopFlow.m in Sources */,
+				C12378F96DDF81F5009897D7 /* EGShopScene.m in Sources */,
+				442228791562D2BF4AFDD6EA /* EGSkill.m in Sources */,
+				C84F6D48DB0ED52A3116B37A /* EGSound.m in Sources */,
+				03E5253FA81EE6EC5671E926 /* GameViewController.m in Sources */,
+				2CF18909E16CB328CE6BA734 /* main.m in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		1DF5D2676176AF16A4CEE7C2 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				HEADER_SEARCH_PATHS = "$(inherited) $(SRCROOT)/../Sources/Play";
+				INFOPLIST_FILE = EmberPlay/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(EG_BUNDLE_PREFIX).play";
+				PRODUCT_NAME = EmberPlay;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "$(EG_DEVICE_FAMILY)";
+			};
+			name = Release;
+		};
+		7B7E1FB9ABFBC17A4A78B195 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				HEADER_SEARCH_PATHS = "$(inherited) $(SRCROOT)/../Sources/Games";
+				INFOPLIST_FILE = EmberGames/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(EG_BUNDLE_PREFIX).games";
+				PRODUCT_NAME = EmberGames;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "$(EG_DEVICE_FAMILY)";
+			};
+			name = Release;
+		};
+		9FBC33178AE9C807C899A9D7 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				HEADER_SEARCH_PATHS = "$(inherited) $(SRCROOT)/../Sources/Games";
+				INFOPLIST_FILE = EmberGames/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(EG_BUNDLE_PREFIX).games";
+				PRODUCT_NAME = EmberGames;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "$(EG_DEVICE_FAMILY)";
+			};
+			name = Debug;
+		};
+		B295FBE18EB0FA22A027CACE /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				HEADER_SEARCH_PATHS = "$(inherited) $(SRCROOT)/../Sources/Play";
+				INFOPLIST_FILE = EmberPlay/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = "$(EG_BUNDLE_PREFIX).play";
+				PRODUCT_NAME = EmberPlay;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "$(EG_DEVICE_FAMILY)";
+			};
+			name = Debug;
+		};
+		BFA1734309557C32F26A5554 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 40BE7356C7A071777A3EC866 /* Config.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = "$(EG_TEAM_ID)";
+				ENABLE_BITCODE = NO;
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				HEADER_SEARCH_PATHS = "$(SRCROOT)/../Sources/Core $(SRCROOT)/Sources";
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		F6940B870B0F7BBD2CEA8AE6 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 40BE7356C7A071777A3EC866 /* Config.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = "$(EG_TEAM_ID)";
+				ENABLE_BITCODE = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				HEADER_SEARCH_PATHS = "$(SRCROOT)/../Sources/Core $(SRCROOT)/Sources";
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SUPPORTS_XR_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		29FAA88EB2F19F2DDE6D03FD /* Build configuration list for PBXProject "EmberGames" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F6940B870B0F7BBD2CEA8AE6 /* Debug */,
+				BFA1734309557C32F26A5554 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		300DE7C7ECBD08638DB7BDC8 /* Build configuration list for PBXNativeTarget "EmberPlay" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B295FBE18EB0FA22A027CACE /* Debug */,
+				1DF5D2676176AF16A4CEE7C2 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		468780218F2D1C57FB74A096 /* Build configuration list for PBXNativeTarget "EmberGames" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				9FBC33178AE9C807C899A9D7 /* Debug */,
+				7B7E1FB9ABFBC17A4A78B195 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 6FA764A6C7096286B2987441 /* Project object */;
+}

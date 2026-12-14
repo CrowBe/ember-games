@@ -1,19 +1,41 @@
 #import "EGArt.h"
 
 static NSMutableDictionary<NSString *, SKTexture *> *gCache;
+static CGFloat gRenderScale; // 0: screen scale
 
 @implementation EGArt
+
++ (void)setRenderScale:(CGFloat)scale {
+	gRenderScale = scale;
+}
+
++ (UIImage *)imageOfSize:(CGSize)size opaque:(BOOL)opaque draw:(EGDrawBlock)draw {
+#if __IPHONE_OS_VERSION_MIN_REQUIRED >= 120000
+	// App Store build (iOS 15+): UIGraphicsBeginImageContext is deprecated. Standard range keeps
+	// textures at 8 bits per channel (the preferred format may be 16-bit on wide-colour screens).
+	UIGraphicsImageRendererFormat *fmt = [UIGraphicsImageRendererFormat preferredFormat];
+	fmt.opaque = opaque;
+	fmt.preferredRange = UIGraphicsImageRendererFormatRangeStandard;
+	if (gRenderScale > 0) fmt.scale = gRenderScale;
+	UIGraphicsImageRenderer *r = [[UIGraphicsImageRenderer alloc] initWithSize:size format:fmt];
+	return [r imageWithActions:^(UIGraphicsImageRendererContext *rc) {
+		draw(rc.CGContext, size);
+	}];
+#else
+	// iOS 9 build for the jailbroken iPad mini.
+	UIGraphicsBeginImageContextWithOptions(size, opaque, gRenderScale);
+	draw(UIGraphicsGetCurrentContext(), size);
+	UIImage *img = UIGraphicsGetImageFromCurrentImageContext();
+	UIGraphicsEndImageContext();
+	return img;
+#endif
+}
 
 + (SKTexture *)render:(NSString *)key size:(CGSize)size opaque:(BOOL)opaque draw:(EGDrawBlock)draw {
 	if (!gCache) gCache = [NSMutableDictionary new];
 	SKTexture *tex = gCache[key];
 	if (tex) return tex;
-	UIGraphicsBeginImageContextWithOptions(size, opaque, 0);
-	CGContextRef ctx = UIGraphicsGetCurrentContext();
-	draw(ctx, size);
-	UIImage *img = UIGraphicsGetImageFromCurrentImageContext();
-	UIGraphicsEndImageContext();
-	tex = [SKTexture textureWithImage:img];
+	tex = [SKTexture textureWithImage:[self imageOfSize:size opaque:opaque draw:draw]];
 	gCache[key] = tex;
 	return tex;
 }

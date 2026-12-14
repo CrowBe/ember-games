@@ -1,7 +1,13 @@
 # Ember Games
 
-Toddler games for a jailbroken 1st-gen iPad mini (iPad2,5, iOS 9.3.5, armv7). The app is
-native Objective-C with UIKit and SpriteKit, built on Linux with Theos and installed over USB.
+Ember Games and Ember Play are offline educational games built with Objective-C, UIKit and SpriteKit.
+
+**For iPadOS 15 and later**, open [EmberGames.xcodeproj](appstore/EmberGames.xcodeproj)
+in Xcode and choose the EmberGames or EmberPlay scheme. See the
+[build and release guide](appstore/README.md) for simulator testing, signing and App Store distribution.
+
+The original Linux and Theos instructions below target a jailbroken first-generation
+iPad mini (iPad2,5, iOS 9.3.5, armv7) over USB.
 
 - **Snowflake Count**: numbers up to 20. Each round has five short tasks:
   - count the snowflakes, or catch a given number of them;

@@ -73,7 +73,7 @@
 	}];
 }
 
-// The Doctor tile on the Play menu: a teddy peeking up from the bottom, a red-cross badge and a stethoscope.
+// The Doctor tile on the Play menu: a teddy peeking up from the bottom, a teal clinic badge and a stethoscope.
 + (SKTexture *)tileTextureOfSize:(CGSize)size {
 	return [EGArt textureNamed:@"tile_doctor" size:size draw:^(CGContextRef ctx, CGSize s) {
 		DrCtx c = ctx;
@@ -99,9 +99,9 @@
 		DrDrawStethoscope(c);
 		DrRestore(c);
 		gDrNested = 0;
-		DrOvalO(c, -w / 2 + 96, -h / 2 + 62, 40, 40, 0xFFFFFF, 0xE0414F, 5);
-		DrRRect(c, -w / 2 + 74, -h / 2 + 55, 44, 14, 3, 0xE0414F, 1);
-		DrRRect(c, -w / 2 + 89, -h / 2 + 40, 14, 44, 3, 0xE0414F, 1);
+		DrOvalO(c, -w / 2 + 96, -h / 2 + 62, 40, 40, 0xFFFFFF, 0x087E83, 5);
+		DrRRect(c, -w / 2 + 74, -h / 2 + 55, 44, 14, 3, 0x087E83, 1);
+		DrRRect(c, -w / 2 + 89, -h / 2 + 40, 14, 44, 3, 0x087E83, 1);
 		DrRestore(c);
 		DrRRectPath(c, -w / 2 + 6, -h / 2 + 6, w - 12, h - 12, 36);
 		DrStrokeHex(c, 0xFFFFFF, 1);

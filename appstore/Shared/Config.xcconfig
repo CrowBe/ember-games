@@ -1,0 +1,19 @@
+// The settings you need to change to ship. Values passed on the xcodebuild command line (as the release
+// script does for the team and build number) override these.
+
+// Your Apple Developer Program team ID (10 characters, shown at developer.apple.com/account).
+EG_TEAM_ID =
+
+// Bundle IDs become $(EG_BUNDLE_PREFIX).games and $(EG_BUNDLE_PREFIX).play. They must be
+// registered to your team, so use a reverse-DNS prefix you own, e.g. com.yourname.
+EG_BUNDLE_PREFIX = com.ember
+
+// 2 = iPad only (what the games are designed and tuned for). "1,2" would also ship on iPhone:
+// the stage scales to fit, but touch targets shrink to about 60 pt, and App Store Connect would
+// then need iPhone screenshots too.
+EG_DEVICE_FAMILY = 2
+
+// The version shown on the App Store, and the build number (the release
+// script overrides this with a timestamp unless EG_BUILD_NUMBER is supplied).
+MARKETING_VERSION = 1.0.0
+CURRENT_PROJECT_VERSION = 1

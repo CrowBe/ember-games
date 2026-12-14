@@ -19,14 +19,14 @@ static const CGSize kTileSize = {430, 290};
 	return [EGArt backgroundNamed:@"play_menu_bg" size:CGSizeMake(1024, 768) draw:^(CGContextRef ctx, CGSize s) {
 		[EGArt fillVerticalGradient:ctx rect:CGRectMake(0, 0, s.width, s.height) top:EGRGB(255, 226, 160) bottom:EGRGB(255, 196, 140)];
 		[EGArt fillEllipse:CGRectMake(380, 20, 260, 260) color:[UIColor colorWithRed:1 green:0.95 blue:0.7 alpha:0.7]];
-		// Clinic: pale blue building with a red cross.
+		// Clinic: pale blue building with a teal cross.
 		[EGRGB(170, 215, 235) setFill];
 		[[UIBezierPath bezierPathWithRoundedRect:CGRectMake(30, 70, 460, 560) cornerRadius:24] fill];
 		[EGRGB(120, 175, 205) setFill];
 		[[UIBezierPath bezierPathWithRect:CGRectMake(30, 70, 460, 28)] fill];
 		[[UIColor whiteColor] setFill];
 		[[UIBezierPath bezierPathWithOvalInRect:CGRectMake(210, 108, 100, 100)] fill];
-		[EGRGB(225, 45, 55) setFill];
+		[EGRGB(8, 126, 131) setFill];
 		[[UIBezierPath bezierPathWithRect:CGRectMake(224, 148, 72, 20)] fill];
 		[[UIBezierPath bezierPathWithRect:CGRectMake(250, 122, 20, 72)] fill];
 		// Shop: warm cream building with a striped awning.

@@ -3,9 +3,14 @@
 #import <mach/mach.h>
 
 static const int kMaxParticles = 64;
+// Backdrop edges cover the margin above game content (so anything parked or spawned off the
+// design area stays hidden, as on a 4:3 screen) but below the home button.
+static const CGFloat EGZBackdropEdge = EGZHome - 10;
+static NSString *const kEdgeName = @"eg.edge";
 
 @implementation EGScene {
 	SKSpriteNode *_home;
+	UIButton *_privacy;
 	NSMutableArray<SKSpriteNode *> *_pool;
 	int _liveParticles;
 	BOOL _built;
@@ -16,12 +21,103 @@ static const int kMaxParticles = 64;
 	// Autoplay frame stats.
 	CFTimeInterval _statLast, _secStart;
 	int _secFrames, _worstSec, _slowFrames;
+	// Resizable layout.
+	CGRect _visibleRect;
+	UIEdgeInsets _safeInsets; // in scene units
+	NSMutableArray<SKSpriteNode *> *_backdrops;
 }
 
 + (instancetype)scene {
 	EGScene *s = [[self alloc] initWithSize:CGSizeMake(1024, 768)];
-	s.scaleMode = SKSceneScaleModeAspectFill;
+	// Fit, not fill: the whole design area is always visible, whatever the window's shape.
+	// On a 4:3 screen the two are the same.
+	s.scaleMode = SKSceneScaleModeAspectFit;
 	return s;
+}
+
+- (CGRect)visibleRect {
+	return CGRectIsEmpty(_visibleRect) ? CGRectMake(0, 0, self.size.width, self.size.height) : _visibleRect;
+}
+
+#pragma mark - Resizable layout
+
+- (void)viewDidChangeSize {
+	SKView *v = self.view;
+	CGSize vs = v.bounds.size, s = self.size;
+	if (!v || vs.width < 1 || vs.height < 1) return;
+	CGFloat k = MIN(vs.width / s.width, vs.height / s.height); // view points per scene unit
+	CGFloat w = vs.width / k, h = vs.height / k;
+	_visibleRect = CGRectMake((s.width - w) / 2, (s.height - h) / 2, w, h);
+	_safeInsets = UIEdgeInsetsZero;
+#if __IPHONE_OS_VERSION_MAX_ALLOWED >= 110000 && __IPHONE_OS_VERSION_MIN_REQUIRED >= 110000
+	UIEdgeInsets in = v.safeAreaInsets;
+	_safeInsets = UIEdgeInsetsMake(in.top / k, in.left / k, in.bottom / k, in.right / k);
+#endif
+	[self layoutChrome];
+}
+
+- (void)layoutChrome {
+	CGRect r = self.visibleRect;
+	// Home button in the visible top-left corner, clear of rounded corners and the camera.
+	_home.position = CGPointMake(CGRectGetMinX(r) + _safeInsets.left + 76, CGRectGetMaxY(r) - _safeInsets.top - 76);
+	for (SKSpriteNode *bg in [_backdrops copy]) {
+		if (!bg.parent) [_backdrops removeObject:bg];
+		else [self layoutEdgesOf:bg];
+	}
+}
+
+// Each backdrop gets four child sprites that fill the margins beyond its edges: left and right
+// mirror the neighbouring strip of the backdrop (scenery continues naturally), top and bottom
+// stretch the outermost row (sky and ground colours). They are children, so they fade, hide and
+// cross-fade with their backdrop.
+- (void)layoutEdgesOf:(SKSpriteNode *)bg {
+	CGRect f = bg.frame, v = self.visibleRect;
+	CGFloat w = f.size.width, h = f.size.height;
+	if (w < 1 || h < 1 || !bg.texture) return;
+	CGFloat left = MAX(0, CGRectGetMinX(f) - CGRectGetMinX(v)), right = MAX(0, CGRectGetMaxX(v) - CGRectGetMaxX(f));
+	CGFloat bottom = MAX(0, CGRectGetMinY(f) - CGRectGetMinY(v)), top = MAX(0, CGRectGetMaxY(v) - CGRectGetMaxY(f));
+	NSMutableArray<SKSpriteNode *> *edges = [NSMutableArray array];
+	for (SKNode *n in bg.children)
+		if ([n.name isEqualToString:kEdgeName]) [edges addObject:(SKSpriteNode *)n];
+	while (edges.count < 4) {
+		SKSpriteNode *e = [SKSpriteNode spriteNodeWithColor:[UIColor clearColor] size:CGSizeMake(1, 1)];
+		e.name = kEdgeName;
+		e.anchorPoint = CGPointMake(0.5, 0.5);
+		[bg addChild:e];
+		[edges addObject:e];
+	}
+	for (SKSpriteNode *e in edges) e.zPosition = EGZBackdropEdge - bg.zPosition;
+	// Local coordinates of an anchor-(0,0) backdrop are scene units from its bottom-left.
+	CGPoint o = CGPointMake(-bg.anchorPoint.x * w, -bg.anchorPoint.y * h);
+	CGFloat edgeRow = MIN(1.0, 1.0 / h);
+	// Left, right: mirrored strips as wide as the margin.
+	CGFloat side[2] = {left, right};
+	for (int i = 0; i < 2; i++) {
+		SKSpriteNode *e = edges[i];
+		CGFloat m = side[i];
+		e.hidden = m < 0.5;
+		if (e.hidden) continue;
+		CGFloat frac = MIN(1.0, m / w);
+		CGRect tr = i == 0 ? CGRectMake(0, 0, frac, 1) : CGRectMake(1 - frac, 0, frac, 1);
+		e.texture = [SKTexture textureWithRect:tr inTexture:bg.texture];
+		e.xScale = 1;
+		e.size = CGSizeMake(m, h);
+		e.xScale = -1;
+		e.position = CGPointMake(o.x + (i == 0 ? -m / 2 : w + m / 2), o.y + h / 2);
+	}
+	// Bottom, top: the outermost row stretched, spanning the side margins too.
+	CGFloat cap[2] = {bottom, top};
+	for (int i = 0; i < 2; i++) {
+		SKSpriteNode *e = edges[2 + i];
+		CGFloat m = cap[i];
+		e.hidden = m < 0.5;
+		if (e.hidden) continue;
+		CGRect tr = i == 0 ? CGRectMake(0, 0, 1, edgeRow) : CGRectMake(0, 1 - edgeRow, 1, edgeRow);
+		e.texture = [SKTexture textureWithRect:tr inTexture:bg.texture];
+		e.xScale = 1;
+		e.size = CGSizeMake(w + left + right, m);
+		e.position = CGPointMake(o.x + (right - left) / 2 + w / 2, o.y + (i == 0 ? -m / 2 : h + m / 2));
+	}
 }
 
 - (void)didMoveToView:(SKView *)view {
@@ -38,6 +134,26 @@ static const int kMaxParticles = 64;
 		[_home runAction:[SKAction repeatActionForever:[SKAction sequence:@[
 			[SKAction scaleTo:1.06 duration:0.9], [SKAction scaleTo:1.0 duration:0.9] ]]]];
 	}
+#if __IPHONE_OS_VERSION_MIN_REQUIRED >= 150000
+	if ([self isKindOfClass:[EGMenuScene class]]) {
+		_privacy = [UIButton buttonWithType:UIButtonTypeSystem];
+		UIButtonConfiguration *style = [UIButtonConfiguration filledButtonConfiguration];
+		style.title = @"Privacy";
+		style.baseBackgroundColor = EGRGB(45, 52, 100);
+		style.baseForegroundColor = UIColor.whiteColor;
+		style.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
+		_privacy.configuration = style;
+		[_privacy addTarget:self action:@selector(showPrivacy) forControlEvents:UIControlEventTouchUpInside];
+		_privacy.translatesAutoresizingMaskIntoConstraints = NO;
+		[view addSubview:_privacy];
+		[NSLayoutConstraint activateConstraints:@[
+			[_privacy.trailingAnchor constraintEqualToAnchor:view.safeAreaLayoutGuide.trailingAnchor constant:-16],
+			[_privacy.topAnchor constraintEqualToAnchor:view.safeAreaLayoutGuide.topAnchor constant:8],
+			[_privacy.heightAnchor constraintGreaterThanOrEqualToConstant:44]
+		]];
+	}
+#endif
+	[self viewDidChangeSize];
 	_autoPlay = [[NSUserDefaults standardUserDefaults] boolForKey:@"EGAutoPlay"];
 	if (_autoPlay) {
 		__weak EGScene *ws = self;
@@ -46,12 +162,23 @@ static const int kMaxParticles = 64;
 	}
 }
 
+- (void)showPrivacy {
+	NSString *policy = @"This app works offline. We do not collect, share or sell personal information. "
+		@"There are no accounts, ads, analytics or tracking.\n\n"
+		@"The app saves learning progress and difficulty settings on this device to tailor activities. "
+		@"They stay here until you delete the app and its data. Device backups may include this progress.";
+	UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Privacy Policy"
+		message:policy preferredStyle:UIAlertControllerStyleAlert];
+	[alert addAction:[UIAlertAction actionWithTitle:@"Done" style:UIAlertActionStyleDefault handler:nil]];
+	[self.view.window.rootViewController presentViewController:alert animated:YES completion:nil];
+}
+
 - (void)autoPlayTick {
 	if (_leaving) return;
 	if (_autoSteps % 15 == 0) {
-		struct task_basic_info info;
-		mach_msg_type_number_t n = TASK_BASIC_INFO_COUNT;
-		if (task_info(mach_task_self(), TASK_BASIC_INFO, (task_info_t)&info, &n) == KERN_SUCCESS)
+		struct mach_task_basic_info info;
+		mach_msg_type_number_t n = MACH_TASK_BASIC_INFO_COUNT;
+		if (task_info(mach_task_self(), MACH_TASK_BASIC_INFO, (task_info_t)&info, &n) == KERN_SUCCESS)
 			NSLog(@"EGAutoPlay %@ resident %.1f MB, worst second %d fps, %d frames over 20 ms",
 				NSStringFromClass([self class]), info.resident_size / 1048576.0, _worstSec, _slowFrames);
 		_worstSec = 0;
@@ -90,6 +217,7 @@ static const int kMaxParticles = 64;
 }
 
 - (void)willMoveFromView:(SKView *)view {
+	[_privacy removeFromSuperview];
 	// Break retain cycles from action blocks that capture the scene.
 	[self removeAllActions];
 	[self enumerateChildNodesWithName:@"//*" usingBlock:^(SKNode *node, BOOL *stop) {
@@ -97,6 +225,7 @@ static const int kMaxParticles = 64;
 	}];
 	[self removeAllChildren];
 	[_pool removeAllObjects];
+	[_backdrops removeAllObjects];
 }
 
 - (void)buildScene {}
@@ -155,11 +284,19 @@ static const int kMaxParticles = 64;
 #pragma mark - Feedback
 
 - (void)setBackground:(SKTexture *)texture {
+	[self addBackdrop:texture];
+}
+
+- (SKSpriteNode *)addBackdrop:(SKTexture *)texture {
 	SKSpriteNode *bg = [SKSpriteNode spriteNodeWithTexture:texture size:self.size];
 	bg.anchorPoint = CGPointZero;
 	bg.zPosition = EGZBackground;
 	bg.blendMode = SKBlendModeReplace; // opaque: skip blending work on the GPU
 	[self addChild:bg];
+	if (!_backdrops) _backdrops = [NSMutableArray array];
+	[_backdrops addObject:bg];
+	[self layoutEdgesOf:bg];
+	return bg;
 }
 
 - (UIColor *)randomBrightColor {

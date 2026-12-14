@@ -24,8 +24,16 @@ static inline CGFloat EGDist(CGPoint a, CGPoint b) {
 // Base scene: home button, toddler-proof touch routing, pooled sparkle effects.
 @interface EGScene : SKScene
 
-// The scene is always 1024x768 (the iPad mini's landscape screen in points).
+// The scene is always 1024x768 (the iPad mini's landscape screen in points). It is scaled to fit
+// the view, so on a screen or window of another shape the view shows a margin around that design
+// area. Backdrops added with -setBackground:/-addBackdrop: extend their edges over the margin, and
+// the home button sits in the visible top-left corner.
 + (instancetype)scene;
+
+// The part of scene space the view shows: the 1024x768 design area plus any margin.
+@property (nonatomic, readonly) CGRect visibleRect;
+// GameViewController calls this whenever the view's size changes (rotation, window resizing).
+- (void)viewDidChangeSize;
 
 // Subclass hooks.
 - (void)buildScene;                                     // called once, before first display
@@ -41,6 +49,9 @@ static inline CGFloat EGDist(CGPoint a, CGPoint b) {
 
 // Feedback helpers.
 - (void)setBackground:(SKTexture *)texture;
+// A full-scene backdrop sprite (what -setBackground: adds), returned for games that fade or
+// swap between several. Its edges are extended over any margin around the design area.
+- (SKSpriteNode *)addBackdrop:(SKTexture *)texture;
 - (void)burstAt:(CGPoint)p color:(UIColor *)color count:(int)count;
 - (void)burstAt:(CGPoint)p color:(UIColor *)color count:(int)count texture:(SKTexture *)texture spread:(CGFloat)spread;
 - (void)confetti;                                       // stars rain over the whole screen

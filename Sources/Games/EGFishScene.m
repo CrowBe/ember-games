@@ -793,10 +793,9 @@ static SKTexture *FishTexture(EGLook l) {
 	SKTexture *tex = cache[key];
 	if (tex) return tex;
 	if (cache.count >= 48) [cache removeAllObjects];
-	UIGraphicsBeginImageContextWithOptions(kFishTex, NO, 0);
-	DrawFish(UIGraphicsGetCurrentContext(), FishRect(kFishTex), l);
-	UIImage *img = UIGraphicsGetImageFromCurrentImageContext();
-	UIGraphicsEndImageContext();
+	UIImage *img = [EGArt imageOfSize:kFishTex opaque:NO draw:^(CGContextRef ctx, CGSize size) {
+		DrawFish(ctx, FishRect(size), l);
+	}];
 	tex = [SKTexture textureWithImage:img];
 	cache[key] = tex;
 	return tex;
@@ -2089,8 +2088,8 @@ static NSArray<NSString *> *ClipArray(const EGClip *clips, int n) {
 		[(m ? right : wrong) addObject:f];
 	}
 	if (!_playing || _task.kind != EGTaskSort) {
-		NSArray *pool = (r < 9 && wrong.count) || !right.count ? wrong : right;
-		if (pool.count) [self simulateTapAt:[pool[RandInt((int)pool.count)] position]];
+		NSArray<EGFish *> *pool = (r < 9 && wrong.count) || !right.count ? wrong : right;
+		if (pool.count) [self simulateTapAt:pool[RandInt((int)pool.count)].position];
 		return;
 	}
 	if (!right.count) return;

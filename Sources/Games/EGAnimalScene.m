@@ -364,12 +364,7 @@ typedef NS_ENUM(int, EGSpotState) { EGHidden, EGPeeking, EGPopped };
 #pragma mark - Building
 
 - (SKSpriteNode *)backdrop:(SKTexture *)t {
-	SKSpriteNode *bg = [SKSpriteNode spriteNodeWithTexture:t size:self.size];
-	bg.anchorPoint = CGPointZero;
-	bg.zPosition = EGZBackground;
-	bg.blendMode = SKBlendModeReplace;
-	[self addChild:bg];
-	return bg;
+	return [self addBackdrop:t];
 }
 
 - (EGLtrPiece *)pieceWith:(SKTexture *)t glyphAt:(CGPoint)g glyphScale:(CGFloat)gs in:(SKNode *)parent {

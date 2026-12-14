@@ -6,7 +6,11 @@
 
 Run: uv run tools/gen_icons.py        (writes Resources/AppIcon*.png, Resources/LaunchLandscape.png)
      uv run tools/gen_icons.py play   (Ember Play: doctor bag and shop awning, into play/Resources/)
+
+Each run also writes the 1024x1024 App Store icon (opaque RGB, as App Store Connect requires)
+into the App Store project's asset catalog: appstore/<App>/Assets.xcassets/AppIcon.appiconset/.
 """
+import json
 import math
 import os
 import sys
@@ -146,6 +150,21 @@ def main():
     for name, px in sizes.items():
         master.resize((px, px), Image.LANCZOS).save(os.path.join(OUT, f"{name}.png"), optimize=True)
     (play_launch_image() if play else launch_image()).save(os.path.join(OUT, "LaunchLandscape.png"), optimize=True)
+    write_appstore_icon(master, "EmberPlay" if play else "EmberGames")
+
+
+def write_appstore_icon(master, app):
+    """Single-size app icon for the Xcode asset catalog (Xcode 14+ derives every size from it)."""
+    out = os.path.join(os.path.dirname(__file__), "..", "appstore", app, "Assets.xcassets", "AppIcon.appiconset")
+    os.makedirs(out, exist_ok=True)
+    master.convert("RGB").resize((1024, 1024), Image.LANCZOS).save(os.path.join(out, "AppIcon-1024.png"), optimize=True)
+    contents = {
+        "images": [{"filename": "AppIcon-1024.png", "idiom": "universal", "platform": "ios", "size": "1024x1024"}],
+        "info": {"author": "xcode", "version": 1},
+    }
+    with open(os.path.join(out, "Contents.json"), "w") as f:
+        json.dump(contents, f, indent=2)
+        f.write("\n")
 
 
 if __name__ == "__main__":

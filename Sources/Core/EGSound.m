@@ -1,5 +1,6 @@
 #import "EGSound.h"
 #import <AVFoundation/AVFoundation.h>
+#import <UIKit/UIKit.h>
 
 static const int kVoicesPerEffect = 3;
 
@@ -19,6 +20,16 @@ static AVAudioPlayer *gCurrentVoice;
 	// Playback category so sound works even with the side switch on mute.
 	[[AVAudioSession sharedInstance] setCategory:AVAudioSessionCategoryPlayback error:nil];
 	[[AVAudioSession sharedInstance] setActive:YES error:nil];
+	// A phone call, Siri or another app can deactivate the session; take it back when the
+	// interruption ends or the app returns, or later prompts would be silent.
+	void (^reactivate)(NSNotification *) = ^(NSNotification *n) {
+		[[AVAudioSession sharedInstance] setActive:YES error:nil];
+	};
+	NSNotificationCenter *nc = [NSNotificationCenter defaultCenter];
+	[nc addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:[NSOperationQueue mainQueue] usingBlock:reactivate];
+	[nc addObserverForName:AVAudioSessionInterruptionNotification object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *n) {
+		if ([n.userInfo[AVAudioSessionInterruptionTypeKey] unsignedIntegerValue] == AVAudioSessionInterruptionTypeEnded) reactivate(n);
+	}];
 	gEffectData = [NSMutableDictionary new];
 	gEffects = [NSMutableDictionary new];
 	gVoiceURLs = [NSMutableDictionary new];
